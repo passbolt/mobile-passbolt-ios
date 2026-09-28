@@ -258,5 +258,22 @@ extension AuthorizationViewController {
       }
     )
   }
+
+  /// Applied on top of `previewDependencies`: the delayed failure above would be triggered by the
+  /// view's automatic biometric sign-in mid-render, so a snapshot pins the idle form instead.
+  internal static func snapshotDependencies(_ features: inout PreviewFeaturesContainer) {
+    features.patch(
+      \AccountDetails.isPassphraseStored,
+      with: { true }
+    )
+    features.patch(
+      \Session.authorize,
+      with: { _ in }
+    )
+    features.patch(
+      \Session.prewarmAuthorization,
+      with: { _ in }
+    )
+  }
 }
 #endif

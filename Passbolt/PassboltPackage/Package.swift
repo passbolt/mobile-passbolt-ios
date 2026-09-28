@@ -875,6 +875,7 @@ let package = Package(
         "UICommons",
         "SharedUIComponents",
         "PassboltApp",
+        "PassboltExtension",
         "MockData",
         .product(
           name: "SnapshotTesting",

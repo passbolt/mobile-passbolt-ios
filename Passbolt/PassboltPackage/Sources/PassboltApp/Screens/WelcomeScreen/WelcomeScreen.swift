@@ -101,8 +101,16 @@ internal struct WelcomeScreenView: ControlledView {
 
 #if DEBUG
 
-#Preview {
-  createPreview(WelcomeScreenView.self)
-    .wrapInNavigationStack()
+internal struct WelcomeScreenView_Previews: PreviewProvider {
+
+  internal static var previews: some View {
+    createPreview(WelcomeScreenView.self)
+      .wrapInNavigationStack()
+  }
+
+  internal static func makeSnapshotPreview() async -> some View {
+    await createSnapshotPreview(WelcomeScreenView.self)
+      .wrapInNavigationStack()
+  }
 }
 #endif

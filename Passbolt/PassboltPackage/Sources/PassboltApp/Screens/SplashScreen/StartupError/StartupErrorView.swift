@@ -61,13 +61,25 @@ internal struct StartupErrorView: @MainActor ControlledView {
 }
 
 #if DEBUG
-#Preview {
-  PlaceholderView()
-    .sheet(isPresented: .constant(true)) {
-      createPreview(
-        StartupErrorView.self,
-        with: {}
-      )
-    }
+internal struct StartupErrorView_Previews: PreviewProvider {
+
+  internal static var previews: some View {
+    PlaceholderView()
+      .sheet(isPresented: .constant(true)) {
+        createPreview(
+          StartupErrorView.self,
+          with: {}
+        )
+      }
+  }
+
+  /// Renders the sheet's content directly: a `.sheet` is presented in its own window scene,
+  /// so a snapshot of `previews` would capture only the placeholder underneath.
+  internal static func makeSnapshotPreview() async -> some View {
+    await createSnapshotPreview(
+      StartupErrorView.self,
+      with: {}
+    )
+  }
 }
 #endif

@@ -116,17 +116,65 @@ internal struct PermissionListRowView: View {
 internal struct PermissionListRowView_Previews: PreviewProvider {
 
   internal static var previews: some View {
-    PermissionListRowView(
-      .userGroup(
-        details: .init(
-          id: .init(),
-          name: "User group",
-          permission: .read,
-          members: []
-        )
-      ),
-      action: {}
-    )
+    VStack(spacing: 0) {
+      PermissionListRowView(
+        .user(
+          details: .init(
+            id: .init(),
+            username: "ada@passbolt.com",
+            firstName: "Ada",
+            lastName: "Lovelace",
+            fingerprint: "FINGERPRINT",
+            avatarImageURL: "https://passbolt.com/image/ada.png",
+            permission: .owner,
+            isSuspended: false
+          ),
+          imageData: { .none }
+        ),
+        action: {}
+      )
+
+      PermissionListRowView(
+        .user(
+          details: .init(
+            id: .init(),
+            username: "betty@passbolt.com",
+            firstName: "Betty",
+            lastName: "Holberton",
+            fingerprint: "FINGERPRINT",
+            avatarImageURL: "https://passbolt.com/image/betty.png",
+            permission: .read,
+            isSuspended: true
+          ),
+          imageData: { .none }
+        ),
+        action: {}
+      )
+
+      PermissionListRowView(
+        .userGroup(
+          details: .init(
+            id: .init(),
+            name: "User group",
+            permission: .write,
+            members: []
+          )
+        ),
+        action: {}
+      )
+
+      PermissionListRowView(
+        .userGroup(
+          details: .init(
+            id: .init(),
+            name: "A user group name long enough that it cannot fit on a single line and gets truncated",
+            permission: .read,
+            members: []
+          )
+        ),
+        action: {}
+      )
+    }
   }
 }
 #endif

@@ -169,13 +169,24 @@ private struct AccountSelectionRow: View {
 
 #if DEBUG
 
-#Preview {
-  PlaceholderView()
-    .sheet(isPresented: .constant(true)) {
-      createPreview(
-        AccountSelectionView.self,
-        with: .signIn
-      )
-    }
+internal struct AccountSelectionView_Previews: PreviewProvider {
+
+  internal static var previews: some View {
+    PlaceholderView()
+      .sheet(isPresented: .constant(true)) {
+        createPreview(
+          AccountSelectionView.self,
+          with: .signIn
+        )
+      }
+  }
+
+  internal static func makeSnapshotPreview() async -> some View {
+    await createSnapshotPreview(
+      AccountSelectionView.self,
+      with: .signIn
+    )
+    .wrapInNavigationStack()
+  }
 }
 #endif

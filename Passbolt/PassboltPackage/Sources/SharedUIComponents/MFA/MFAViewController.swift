@@ -155,6 +155,14 @@ internal struct MFAView_Previews: PreviewProvider {
     )
     .wrapInNavigationStack()
   }
+
+  internal static func makeSnapshotPreview() async -> some View {
+    await createSnapshotPreview(
+      MFAView.self,
+      with: [.totp, .yubiKey]
+    )
+    .wrapInNavigationStack()
+  }
 }
 #endif
 

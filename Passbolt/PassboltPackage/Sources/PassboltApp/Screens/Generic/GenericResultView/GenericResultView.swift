@@ -70,16 +70,28 @@ internal struct GenericResultView: ControlledView {
 }
 
 #if DEBUG
-#Preview {
-  createPreview(
-    GenericResultView.self,
-    with: .init(
-      icon: .failureMark,
-      title: "Some error",
-      message: "Error message",
-      buttonTitle: "generic.try.again",
-      buttonAction: {}
-    )
+internal struct GenericResultView_Previews: PreviewProvider {
+
+  private static let context: GenericResultViewController.Context = .init(
+    icon: .failureMark,
+    title: "Some error",
+    message: "Error message",
+    buttonTitle: "generic.try.again",
+    buttonAction: {}
   )
+
+  internal static var previews: some View {
+    createPreview(
+      GenericResultView.self,
+      with: context
+    )
+  }
+
+  internal static func makeSnapshotPreview() async -> some View {
+    await createSnapshotPreview(
+      GenericResultView.self,
+      with: context
+    )
+  }
 }
 #endif

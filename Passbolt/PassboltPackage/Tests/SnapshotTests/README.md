@@ -22,7 +22,9 @@ PassboltPackage/
     ├── PreviewSnapshotTests.swift         # One test class per module
     └── Registry/
         ├── UICommonsPreviews.swift        # Which UICommons previews are covered
-        └── SharedUIComponentsPreviews.swift
+        ├── SharedUIComponentsPreviews.swift
+        ├── PassboltAppPreviews.swift
+        └── PassboltExtensionPreviews.swift
 ```
 
 ## Declaring a preview

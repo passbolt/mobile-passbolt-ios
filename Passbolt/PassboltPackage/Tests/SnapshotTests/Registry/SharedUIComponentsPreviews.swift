@@ -37,7 +37,7 @@ internal enum SharedUIComponentsPreviews {
 
   private static let module: String = "SharedUIComponents"
 
-  /// Screen-level previews, four images each. DI-bound and loads its content through
+  /// Screen-level previews, four images each. Each is DI-bound and loads its content through
   /// `ViewStateSource`'s reactive pipeline, so built directly from its own `async`
   /// `makeSnapshotPreview()` rather than through `.of(_:)` — see `SnapshotPreview.view`'s doc for
   /// why a `.task`-based load isn't safe to snapshot otherwise.
@@ -48,7 +48,19 @@ internal enum SharedUIComponentsPreviews {
         name: "ResourceEdit",
         layout: .device,
         view: { AnyView(await ResourceEditView_Previews.makeSnapshotPreview()) }
-      )
+      ),
+      .init(
+        module: module,
+        name: "ServerFingerprintInvalid",
+        layout: .device,
+        view: { AnyView(await ServerFingerprintInvalidView_Previews.makeSnapshotPreview()) }
+      ),
+      .init(
+        module: module,
+        name: "MFA",
+        layout: .device,
+        view: { AnyView(await MFAView_Previews.makeSnapshotPreview()) }
+      ),
     ]
   }
 }

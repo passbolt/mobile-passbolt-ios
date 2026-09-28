@@ -55,21 +55,39 @@ internal struct UserGroupMembersListRowView: View {
 internal struct UserGroupMembersListRowView_Previews: PreviewProvider {
 
   internal static var previews: some View {
-    UserGroupMembersListRowView(
-      .init(
-        userDetails: .init(
-          id: .init(),
-          username: "ada@passbolt.com",
-          firstName: "Ada",
-          lastName: "Lovelance",
-          fingerprint: "FINGERPRINT",
-          avatarImageURL: "https://passbolt.com/image/ada.png",
-          isSuspended: false
+    VStack(spacing: 0) {
+      UserGroupMembersListRowView(
+        .init(
+          userDetails: .init(
+            id: .init(),
+            username: "ada@passbolt.com",
+            firstName: "Ada",
+            lastName: "Lovelace",
+            fingerprint: "FINGERPRINT",
+            avatarImageURL: "https://passbolt.com/image/ada.png",
+            isSuspended: false
+          ),
+          avatarImageData: { .none }
         ),
-        avatarImageData: { .none }
-      ),
-      action: {}
-    )
+        action: {}
+      )
+
+      UserGroupMembersListRowView(
+        .init(
+          userDetails: .init(
+            id: .init(),
+            username: "a.very.long.username.that.cannot.fit@subdomain.passbolt.com",
+            firstName: "Bartholomew Maximilian",
+            lastName: "Featherstonehaugh-Worthington",
+            fingerprint: "FINGERPRINT",
+            avatarImageURL: "https://passbolt.com/image/bart.png",
+            isSuspended: false
+          ),
+          avatarImageData: { .none }
+        ),
+        action: {}
+      )
+    }
   }
 }
 #endif

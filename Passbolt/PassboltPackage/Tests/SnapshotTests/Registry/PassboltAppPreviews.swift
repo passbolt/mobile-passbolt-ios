@@ -37,6 +37,16 @@ internal enum PassboltAppPreviews {
 
   private static let module: String = "PassboltApp"
 
+  internal static var all: Array<SnapshotPreview> {
+    fittedWidth.map { .of($0, module: module, layout: .fittedWidth) } + device
+  }
+
+  /// Components that span the width they are given — list rows built on `CommonListRow`/`ListRowView`.
+  private static let fittedWidth: Array<any PreviewProvider.Type> = [
+    PermissionListRowView_Previews.self,
+    UserGroupMembersListRowView_Previews.self,
+  ]
+
   /// Screen-level previews, four images each: views that fill a screen, roots that are a
   /// `List`/`ScrollView` (no ideal height), and layouts built from `Spacer()`s (ideal length zero).
   ///
@@ -45,7 +55,7 @@ internal enum PassboltAppPreviews {
   /// through `.of(_:)` — see `SnapshotPreview.view`'s doc for why a `.task`-based load isn't safe
   /// to snapshot otherwise. Naming the method here still makes renaming or deleting it a compile
   /// error, the same protection `.of(_:)` gets from naming the type.
-  internal static var all: Array<SnapshotPreview> {
+  private static var device: Array<SnapshotPreview> {
     [
       .init(
         module: module,
@@ -118,6 +128,24 @@ internal enum PassboltAppPreviews {
         name: "AccountKeyExportMenu",
         layout: .device,
         view: { AnyView(await AccountKeyExportMenuView_Previews.makeSnapshotPreview()) }
+      ),
+      .init(
+        module: module,
+        name: "WelcomeScreen",
+        layout: .device,
+        view: { AnyView(await WelcomeScreenView_Previews.makeSnapshotPreview()) }
+      ),
+      .init(
+        module: module,
+        name: "GenericResult",
+        layout: .device,
+        view: { AnyView(await GenericResultView_Previews.makeSnapshotPreview()) }
+      ),
+      .init(
+        module: module,
+        name: "StartupError",
+        layout: .device,
+        view: { AnyView(await StartupErrorView_Previews.makeSnapshotPreview()) }
       ),
     ]
   }

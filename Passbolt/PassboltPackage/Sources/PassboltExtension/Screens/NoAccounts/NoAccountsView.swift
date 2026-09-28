@@ -88,16 +88,29 @@ internal struct NoAccountsView: ControlledView {
 }
 
 #if DEBUG
-#Preview {
-  PlaceholderView()
-    .sheet(isPresented: .constant(true)) {
-      createPreview(
-        NoAccountsView.self,
-        with: (),
-        using: { registry in
-          registry.usePlaceholder(for: AutofillExtensionContext.self)
-        }
-      )
-    }
+internal struct NoAccountsView_Previews: PreviewProvider {
+
+  internal static var previews: some View {
+    PlaceholderView()
+      .sheet(isPresented: .constant(true)) {
+        createPreview(
+          NoAccountsView.self,
+          with: (),
+          using: dependencies
+        )
+      }
+  }
+
+  internal static func makeSnapshotPreview() async -> some View {
+    await createSnapshotPreview(
+      NoAccountsView.self,
+      with: (),
+      using: dependencies
+    )
+  }
+
+  private static func dependencies(_ registry: inout PreviewFeaturesContainer) {
+    registry.usePlaceholder(for: AutofillExtensionContext.self)
+  }
 }
 #endif

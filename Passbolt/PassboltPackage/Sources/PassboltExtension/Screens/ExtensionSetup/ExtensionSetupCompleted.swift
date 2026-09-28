@@ -55,10 +55,17 @@ internal struct ExtensionSetupCompletedView: ControlledView {
 }
 
 #if DEBUG
-#Preview {
-  PlaceholderView()
-    .sheet(isPresented: .constant(true)) {
-      createPreview(ExtensionSetupCompletedView.self)
-    }
+internal struct ExtensionSetupCompletedView_Previews: PreviewProvider {
+
+  internal static var previews: some View {
+    PlaceholderView()
+      .sheet(isPresented: .constant(true)) {
+        createPreview(ExtensionSetupCompletedView.self)
+      }
+  }
+
+  internal static func makeSnapshotPreview() async -> some View {
+    await createSnapshotPreview(ExtensionSetupCompletedView.self)
+  }
 }
 #endif

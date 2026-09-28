@@ -47,4 +47,8 @@ final class PreviewSnapshotTests: SnapshotTestCase {
   func test_sharedUIComponentsPreviews() async {
     await assertMatrix(of: SharedUIComponentsPreviews.all)
   }
+
+  func test_passboltExtensionPreviews() async {
+    await assertMatrix(of: PassboltExtensionPreviews.all)
+  }
 }

@@ -136,14 +136,24 @@ extension Fingerprint {
 
 internal struct ServerFingerprintInvalidView_Previews: PreviewProvider {
 
+  private static let context: ServerFingerprintInvalidViewController.Context = .init(
+    accountID: .ada,
+    fingerprint: "A5BFF68297CC6D318A0FC298EC69E708D084CC76",
+    backAction: {}
+  )
+
   internal static var previews: some View {
     createPreview(
       ServerFingerprintInvalidView.self,
-      with: .init(
-        accountID: .ada,
-        fingerprint: "A5BF F682 97CC 6D31 8XXF C298 EC69 E708 D084 CC76",
-        backAction: {}
-      )
+      with: context
+    )
+    .wrapInNavigationStack()
+  }
+
+  internal static func makeSnapshotPreview() async -> some View {
+    await createSnapshotPreview(
+      ServerFingerprintInvalidView.self,
+      with: context
     )
     .wrapInNavigationStack()
   }
