@@ -49,7 +49,7 @@ final internal class TOTPDrawerTests: UITestCase {
 
   /// https://passbolt.testrail.io/index.php?/cases/view/9190
   func test_canDeleteTOTP() async throws {
-    let randomName: String = "Delete me ".withRandomSuffix()
+    let randomName: String = "iOS Delete me ".withRandomSuffix()
     let application: XCUIApplication = await self.application
 
     await executeSteps {

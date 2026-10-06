@@ -136,7 +136,7 @@ final internal class HomeFilterTests: UITestCase {
   /// It is unmarked and deleted at the end so repeated and parallel runs stay isolated.
   func test_asALoggedInUserISeeMyFavoriteResourceUnderTheFavoritesFilter() async throws {
     let resource: ResourceTestData = .testResource
-    let resourceName: String = "FilterFavoriteTestiOS".withDateSuffix().withRandomSuffix()
+    let resourceName: String = "iOSFilterFavoriteTest".withDateSuffix().withRandomSuffix()
 
     await executeSteps {
       Group("Create a dedicated resource") {

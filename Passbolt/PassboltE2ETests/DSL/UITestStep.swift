@@ -48,10 +48,22 @@ extension UITestStep {
   /// for a button there lands on a key instead.
   @MainActor
   func dismissKeyboardIfPresent() {
+    self.dismissKeyboardIntroductionIfPresent()
     guard self.application.keyboards.count > 0,
       self.application.keyboards.buttons["Return"].exists
     else { return }
     self.application.keyboards.buttons["Return"].tap()
+  }
+
+  /// Closes the slide-to-type introduction iOS 27 shows over the keyboard the first time it appears on a fresh
+  /// simulator. It covers the lower part of the screen, so taps meant for elements there land on it instead.
+  /// The lookup is scoped to the introduction view - "Continue" alone could match a button of the app itself.
+  @MainActor
+  func dismissKeyboardIntroductionIfPresent() {
+    let continueButton: XCUIElement = self.application.otherElements["UIContinuousPathIntroductionView"]
+      .buttons["Continue"]
+    guard continueButton.exists else { return }
+    continueButton.tap()
   }
 }
 

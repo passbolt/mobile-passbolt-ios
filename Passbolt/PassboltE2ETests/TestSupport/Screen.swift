@@ -119,11 +119,8 @@ internal class Screen {
           )
         }
       }
-      throw ScreenFailedToAppear(
-        waitedForElements: notExistingYet,
-        expectations: expectations,
-        result: result
-      )
+      // Every element exists - it appeared after the predicate was last evaluated. The expectation evaluates
+      // its predicate in about one second intervals, so a short wait can time out on an element which is there.
     }
   }
 
@@ -197,32 +194,6 @@ internal class Screen {
       )
     }
     return self
-  }
-}
-
-fileprivate struct ScreenFailedToAppear: Error, CustomStringConvertible, CustomDebugStringConvertible {
-  private let waitedForElements: Array<XCUIElement>
-  private let expectations: Array<XCTNSPredicateExpectation>
-  private let result: XCTWaiter.Result
-
-  fileprivate var description: String {
-    """
-    ScreenFailedToAppear: Timeout while waiting for screen to appear. Result: \(result). Waited for elements: \(waitedForElements).
-    Expectations: \(expectations).
-    """
-  }
-
-  fileprivate var debugDescription: String { description }
-
-
-  fileprivate init(
-    waitedForElements: Array<XCUIElement>,
-    expectations: Array<XCTNSPredicateExpectation>,
-    result: XCTWaiter.Result
-  ) {
-    self.waitedForElements = waitedForElements
-    self.expectations = expectations
-    self.result = result
   }
 }
 

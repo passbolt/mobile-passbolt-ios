@@ -29,7 +29,7 @@ final internal class DeleteResourceTests: UITestCase {
     let application: XCUIApplication = await self.application
 
     await executeSteps {
-      OpenResourceDetailsActionMenu(resourceName: application.firstResourceName())
+      OpenResourceDetailsActionMenu(resource: .simplePasswordV4)
       On(ResourceDetailsActionMenuScreen.self) { menu in
         Tap(menu.deleteButton, "Delete password")
           .scrollIfNeeded()
@@ -48,7 +48,7 @@ final internal class DeleteResourceTests: UITestCase {
 
     await executeSteps {
       SelectAllItemsFilter()
-      OpenResourceDetailsActionMenu(resourceName: application.firstResourceName())
+      OpenResourceDetailsActionMenu(resource: .simplePasswordV4)
       On(ResourceDetailsActionMenuScreen.self) { menu in
         Tap(menu.deleteButton, "Delete password")
       }
@@ -87,17 +87,5 @@ final internal class DeleteResourceTests: UITestCase {
       VerifySnackBarMessage(expectedMessage: "Resource has been deleted")
       WaitForDisappearance(application.staticTexts[randomName], timeout: .networkCall, "Deleted resource to disappear")
     }
-  }
-}
-
-extension XCUIApplication {
-
-  fileprivate func firstResourceName() -> String {
-    let prefix: String = "resources_list_resource_"
-    let predicate: NSPredicate = .init(format: "identifier BEGINSWITH %@", prefix)
-    let firstResourceCell: XCUIElement = self.buttons.matching(predicate).firstMatch
-    let expectation: XCTNSPredicateExpectation = .init(predicate: predicate, object: firstResourceCell)
-    _ = XCTWaiter().wait(for: [expectation], timeout: .networkCall)
-    return firstResourceCell.identifier.replacingOccurrences(of: prefix, with: "")
   }
 }

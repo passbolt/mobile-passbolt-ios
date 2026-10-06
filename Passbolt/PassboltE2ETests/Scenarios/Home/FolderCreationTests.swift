@@ -131,13 +131,13 @@ final internal class FolderCreationTests: UITestCase {
         TypeText(FolderTestData.emptyFolder.folderName, into: folders.searchField)
         WaitFor(
           application.buttons.containing(
-            .init(format: "identifier == %@", "folder_contents_folder_" + FolderTestData.emptyFolder.folderDescription)
+            .init(format: "identifier == %@", "folder_contents_folder_" + FolderTestData.emptyFolder.folderName)
           ).element,
           timeout: .networkCall
         )
         Tap(
           application.buttons.containing(
-            .init(format: "identifier == %@", "folder_contents_folder_" + FolderTestData.emptyFolder.folderDescription)
+            .init(format: "identifier == %@", "folder_contents_folder_" + FolderTestData.emptyFolder.folderName)
           ).element
         )
       }

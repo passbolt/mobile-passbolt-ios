@@ -34,7 +34,7 @@ final internal class MarkResourceAsFavoriteTests: UITestCase {
   /// from other E2E tests that may run in parallel against the same backend.
   func test_markingResourceAsFavorite_showsFavoriteIconOnResourceDetails() async throws {
     let resource: ResourceTestData = .testResource
-    let resourceName: String = "FavoriteTestiOS".withDateSuffix().withRandomSuffix()
+    let resourceName: String = "iOSFavoriteTest".withDateSuffix().withRandomSuffix()
 
     await executeSteps {
       Group("Create a dedicated resource") {

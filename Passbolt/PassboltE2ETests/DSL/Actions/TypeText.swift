@@ -52,8 +52,16 @@ internal struct TypeText: UITestStep {
     guard text.isEmpty == false else { return }
     // Skip when the field already holds exactly the target text (e.g. re-searching the same resource).
     // Secure fields report a bullet string as their value, so they never match here and are typed normally.
+    // The introduction may be up already - ReplaceText or a previous step has focused a field. Dismissed before
+    // the early return below, which otherwise leaves it covering the screen for the next step.
+    self.dismissKeyboardIntroductionIfPresent()
     if (self.element.value as? String) == self.text { return }
-    self.element.tap()
+    // A field that already has focus (e.g. after ReplaceText) is not tapped again: since Xcode 27 a focused secure
+    // field can report as not hittable, and tap() then fails the test.
+    if self.element.hasKeyboardFocus == false {
+      self.element.tap()
+      self.dismissKeyboardIntroductionIfPresent()
+    }
     if self.element.hasKeyboardFocus == false {
       // sometimes first tap dismisses snack bar or other overlay, so we need to tap again to focus the element
       let maxIterations = 3

@@ -26,7 +26,7 @@ final internal class ShareResourceTests: UITestCase {
 
   /// https://passbolt.testrail.io/index.php?/cases/view/11202
   func test_sharedWithScreen() async throws {
-    let resourceName: ResourceName = "ShareTests".withDateSuffix().withRandomSuffix()
+    let resourceName: ResourceName = "iOSShareTests".withDateSuffix().withRandomSuffix()
     let account: MockAccount = .automation
 
     await executeSteps {
@@ -60,7 +60,7 @@ final internal class ShareResourceTests: UITestCase {
   /// The confirmation screen is where a share is composed as well as confirmed; applying returns to the
   /// permissions list it was opened from.
   func test_changePermissionsAndSaveChanges() async throws {
-    let resourceName: ResourceName = "ShareTests".withDateSuffix().withRandomSuffix()
+    let resourceName: ResourceName = "iOSShareTests".withDateSuffix().withRandomSuffix()
 
     await executeSteps {
       SelectAllItemsFilter()

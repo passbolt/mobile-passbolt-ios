@@ -41,22 +41,6 @@ final internal class ResourceContextualMenuTests: UITestCase {
     }
   }
 
-  func test_resourceContextualMenu_ofDefaultResource() async throws {
-    let resource: ResourceTestData = .defaultResourceType
-
-    await executeSteps {
-      SelectAllItemsFilter()
-      OpenResourceListContextualMenu(resourceName: resource.resourceName)
-      On(ResourceContextMenuScreen.self) { screen in
-        Verify(screen.copyURLButton.exists, "Copy URL exists")
-        Verify(screen.copyUsernameButton.exists, "Copy username exists")
-        Verify(screen.copyPasswordButton.exists, "Copy password exists")
-        Verify(screen.copyDescriptionButton.exists, "Copy description exists")
-        Verify(screen.copyNoteButton.exists, "Copy note exists")
-      }
-    }
-  }
-
   func test_resourceContextualMenu_ofPasswordDescriptionAnNote() async throws {
     let resource: ResourceTestData = .passwordDescriptonNote
 

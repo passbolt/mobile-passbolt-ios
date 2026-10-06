@@ -29,6 +29,12 @@ internal struct OpenResourceDetailsActionMenu: CombinedUITestStep {
     self.resourceName = resourceName
   }
 
+  internal init(resource: ResourceTestData) {
+    self.resourceName = {
+      resource.resourceName
+    }
+  }
+
   @UITestStepsBuilder
   @MainActor
   internal var steps: Array<UITestStep> {

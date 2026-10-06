@@ -33,8 +33,11 @@ final internal class AccountSelectionScreen: Screen {
   internal lazy var title: XCUIElement = self.application.staticTexts["account.selection.title"]
   internal lazy var message: XCUIElement = self.application.staticTexts["Choose an account to sign in!"]
 
-  /// Row of an account in the list, matched by its label.
+  /// Row of an account in the list, matched by its label. The row is a button - its label text alone
+  /// is not hittable, taps on it are received by the enclosing button.
   internal func accountRow(of account: MockAccount) -> XCUIElement {
-    self.application.staticTexts["\(account.firstName) \(account.lastName)"].firstMatch
+    self.application.buttons
+      .containing(.init(format: "label == %@", "\(account.firstName) \(account.lastName)"))
+      .firstMatch
   }
 }

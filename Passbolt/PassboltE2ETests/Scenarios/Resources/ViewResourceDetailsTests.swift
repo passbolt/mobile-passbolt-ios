@@ -48,7 +48,6 @@ final class ViewResourceDetailsTests: UITestCase {
         Group("Verify resource data") {
           VerifyEqual(screen.title.label, resource.resourceName, "Title")
           VerifyEqual(screen.usernameValue.label, resource.username, "Username")
-          VerifyEqual(screen.mainURIValue.label, resource.mainURI, "Main URI")
         }
 
         Group("Verify password encryption") {

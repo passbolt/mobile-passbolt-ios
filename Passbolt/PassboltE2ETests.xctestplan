@@ -4,9 +4,7 @@
       "id" : "A8CCAE67-9BDB-4F0D-AECC-BB2692624A3D",
       "name" : "Test Scheme Action",
       "options" : {
-        "defaultTestExecutionTimeAllowance" : 600,
-        "maximumTestRepetitions" : 3,
-        "repeatInNewRunnerProcess" : true
+        "defaultTestExecutionTimeAllowance" : 600
       }
     }
   ],
@@ -15,7 +13,6 @@
     "language" : "en",
     "performanceAntipatternCheckerEnabled" : true,
     "region" : "LU",
-    "repeatInNewRunnerProcess" : true,
     "testRepetitionMode" : "retryOnFailure",
     "testTimeoutsEnabled" : true
   },

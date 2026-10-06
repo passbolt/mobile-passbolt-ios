@@ -48,6 +48,9 @@ internal struct OpenResourceDetails: CombinedUITestStep {
 
   @MainActor
   private var cell: XCUIElement {
-    application.buttons.containing(.init(format: "label == %@",resourceNameProvider())).element
+    application.scrollViews["home.list.collection.view"]
+      .buttons
+      .containing(.init(format: "label CONTAINS[cd] %@", resourceNameProvider()))
+      .firstMatch
   }
 }

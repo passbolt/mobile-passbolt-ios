@@ -27,7 +27,7 @@ final internal class EditResourceTests: UITestCase {
   /// https://passbolt.testrail.io/index.php?/cases/view/13112
   func test_onTheEditPasswordPageICanSaveChangedResourceWhenV5ResourcesAreEnabled () async throws {
     let randomName: String = "iOSTestResource".withDateSuffix().withRandomSuffix()
-    let updatedName: String = "Updated".withDateSuffix().withRandomSuffix()
+    let updatedName: String = "iOSUpdated".withDateSuffix().withRandomSuffix()
     let application: XCUIApplication = await self.application
 
     await executeSteps {
@@ -127,6 +127,7 @@ internal struct ReplaceText: UITestStep {
     try ensureExists(element, file: file, line: line)
     guard text.isEmpty == false else { return }
     self.element.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+    self.dismissKeyboardIntroductionIfPresent()
     self.element.typeText(XCUIKeyboardKey.delete.rawValue)
     try
       TypeText(text, into: element, name)

@@ -31,7 +31,7 @@ final internal class PermissionConfirmationTests: UITestCase {
 
   /// Sharing composes the recipients on the confirmation screen itself, so it can never be skipped.
   func test_shareRoutesThroughConfirmationScreen() async throws {
-    let resourceName: ResourceName = "ConfirmShare".withDateSuffix().withRandomSuffix()
+    let resourceName: ResourceName = "iOSConfirmShare".withDateSuffix().withRandomSuffix()
 
     await executeSteps {
       SelectAllItemsFilter()
@@ -68,7 +68,7 @@ final internal class PermissionConfirmationTests: UITestCase {
 
   /// Backing out of the share confirmation leaves the resource shared with nobody new.
   func test_backingOutOfShareConfirmationChangesNothing() async throws {
-    let resourceName: ResourceName = "ConfirmShareCancel".withDateSuffix().withRandomSuffix()
+    let resourceName: ResourceName = "iOSConfirmShareCancel".withDateSuffix().withRandomSuffix()
 
     await executeSteps {
       SelectAllItemsFilter()
@@ -96,8 +96,8 @@ final internal class PermissionConfirmationTests: UITestCase {
   /// Editing only metadata of a shared resource does not re-encrypt the secret, so there is nothing to confirm -
   /// the save goes straight through.
   func test_metadataOnlyEditOfSharedResourceSkipsConfirmation() async throws {
-    let resourceName: ResourceName = "ConfirmMetaEdit".withDateSuffix().withRandomSuffix()
-    let updatedName: String = "ConfirmMetaEdited".withDateSuffix().withRandomSuffix()
+    let resourceName: ResourceName = "iOSConfirmMetaEdit".withDateSuffix().withRandomSuffix()
+    let updatedName: String = "iOSConfirmMetaEdited".withDateSuffix().withRandomSuffix()
     let application: XCUIApplication = await self.application
 
     await executeSteps {
@@ -123,8 +123,8 @@ final internal class PermissionConfirmationTests: UITestCase {
   /// Nobody else holds it, so there is nothing to confirm. Also covers that asking the server whether it is
   /// shared - rather than the local copy - does not turn an ordinary edit into a failure.
   func test_secretEditOfPrivateResourceSkipsConfirmation() async throws {
-    let resourceName: ResourceName = "ConfirmPrivateEdit".withDateSuffix().withRandomSuffix()
-    let updatedName: String = "ConfirmPrivateEdited".withDateSuffix().withRandomSuffix()
+    let resourceName: ResourceName = "iOSConfirmPrivateEdit".withDateSuffix().withRandomSuffix()
+    let updatedName: String = "iOSConfirmPrivateEdited".withDateSuffix().withRandomSuffix()
     let application: XCUIApplication = await self.application
 
     await executeSteps {
@@ -158,7 +158,7 @@ final internal class PermissionConfirmationTests: UITestCase {
   /// Editing the secret of a shared resource re-encrypts it for every recipient, so the confirmation is shown
   /// and lists the recipients the secret would be encrypted for.
   func test_secretEditOfSharedResourceShowsConfirmation() async throws {
-    let resourceName: ResourceName = "ConfirmSecretEdit".withDateSuffix().withRandomSuffix()
+    let resourceName: ResourceName = "iOSConfirmSecretEdit".withDateSuffix().withRandomSuffix()
 
     await executeSteps {
       ShareResourceWithGroup(resourceName: resourceName, groupName: "Only Betty Group")
@@ -188,7 +188,7 @@ final internal class PermissionConfirmationTests: UITestCase {
   /// The operator may change their own row while editing - handing a resource over is legitimate - but not leave
   /// themselves without ownership. The list is validated on its end state, so the block lands on Confirm.
   func test_removingOwnOwnershipBlocksConfirmation() async throws {
-    let resourceName: ResourceName = "ConfirmOwnRow".withDateSuffix().withRandomSuffix()
+    let resourceName: ResourceName = "iOSConfirmOwnRow".withDateSuffix().withRandomSuffix()
     let account: MockAccount = .automation
 
     await executeSteps {
@@ -226,8 +226,8 @@ final internal class PermissionConfirmationTests: UITestCase {
 
   /// Backing out of the confirmation leaves the secret untouched - the edit is not applied.
   func test_backingOutOfConfirmationDoesNotApplyTheEdit() async throws {
-    let resourceName: ResourceName = "ConfirmSecretCancel".withDateSuffix().withRandomSuffix()
-    let updatedName: String = "ConfirmSecretCancelled".withDateSuffix().withRandomSuffix()
+    let resourceName: ResourceName = "iOSConfirmSecretCancel".withDateSuffix().withRandomSuffix()
+    let updatedName: String = "iOSConfirmSecretCancelled".withDateSuffix().withRandomSuffix()
     let application: XCUIApplication = await self.application
 
     await executeSteps {
@@ -261,7 +261,7 @@ final internal class PermissionConfirmationTests: UITestCase {
   /// A recipient added and dropped again within the same review is applied as nothing at all - the list is
   /// confirmed as an end state, not replayed as the sequence of edits that produced it.
   func test_addingAndRemovingARecipientInOneSessionAppliesNothing() async throws {
-    let resourceName: ResourceName = "ConfirmAddUndo".withDateSuffix().withRandomSuffix()
+    let resourceName: ResourceName = "iOSConfirmAddUndo".withDateSuffix().withRandomSuffix()
     let application: XCUIApplication = await self.application
 
     await executeSteps {
@@ -295,8 +295,8 @@ final internal class PermissionConfirmationTests: UITestCase {
   /// - by any route - has to release it and let the edit through, or handing a resource over would be a one-way
   /// door the operator could not back out of.
   func test_restoringOwnershipReleasesTheConfirmation() async throws {
-    let resourceName: ResourceName = "ConfirmOwnRestore".withDateSuffix().withRandomSuffix()
-    let updatedName: String = "ConfirmOwnRestored".withDateSuffix().withRandomSuffix()
+    let resourceName: ResourceName = "iOSConfirmOwnRestore".withDateSuffix().withRandomSuffix()
+    let updatedName: String = "iOSConfirmOwnRestored".withDateSuffix().withRandomSuffix()
     let account: MockAccount = .automation
     let application: XCUIApplication = await self.application
 

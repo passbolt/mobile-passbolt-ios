@@ -21,8 +21,6 @@
 // @since         v1.0
 //
 
-/// Scenarios requiring a second configured account. They skip when `MockAccount.secondary`
-/// is not provided through the test runner environment.
 @MainActor
 final internal class MultipleAccountsMenuTests: UITestCase {
 
@@ -31,8 +29,16 @@ final internal class MultipleAccountsMenuTests: UITestCase {
     if let secondaryAccount: MockAccount = MockAccount.secondary {
       launcher.with(account: secondaryAccount)
     }
-    // Without it the application cannot preselect an account and opens the account list instead.
-    launcher.with(lastUsedAccountID: MockAccount.automation.userID)
+    else {
+      XCTFail("Secondary account not set.")
+    }
+  }
+
+  /// The secondary account would otherwise stay on the simulator and make the next test cases, configured
+  /// with a single account, start on the account list.
+  override internal func tearDown() async throws {
+    await self.removeStoredAccounts()
+    try await super.tearDown()
   }
 
   /// https://passbolt.testrail.io/index.php?/cases/view/2473

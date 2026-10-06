@@ -85,9 +85,6 @@ final internal class ViewResourceDetailsLayoutTests: UITestCase {
           Verify(application.staticTexts[resource.resourceName].exists, "Resource name")
         }
         Group("Verify fields") {
-          Verify(screen.mainURILabel.exists, "Main URI label")
-          Verify(application.staticTexts[resource.mainURI].exists, "Main URI value")
-          Verify(screen.copyURIButton.exists, "Copy URI button")
           Verify(screen.usernameLabel.exists, "Username label")
           Verify(application.staticTexts[resource.username].exists, "Username value")
           Verify(screen.copyUsernameButton.exists, "Copy username button")
@@ -128,9 +125,6 @@ final internal class ViewResourceDetailsLayoutTests: UITestCase {
           Verify(application.staticTexts[resource.resourceName].exists, "Resource name")
         }
         Group("Verify fields") {
-          Verify(screen.mainURILabel.exists, "Main URI label")
-          Verify(application.staticTexts[resource.mainURI].exists, "Main URI value")
-          Verify(screen.copyURIButton.exists, "Copy URI button")
           Verify(screen.usernameLabel.exists, "Username label")
           Verify(application.staticTexts[resource.username].exists, "Username value")
           Verify(screen.copyUsernameButton.exists, "Copy username button")

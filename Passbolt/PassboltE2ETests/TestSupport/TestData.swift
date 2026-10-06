@@ -87,7 +87,7 @@ extension ResourceTestData {
   )
 
   internal static let passwordDescriptonNote: Self = .init(
-    resourceName: "Default resource type",
+    resourceName: "Password with description and long note",
     mainURI: "https://www.passbolt.com",
     username: "BettyAutomate",
     password: "TestPassword123!",
@@ -96,9 +96,9 @@ extension ResourceTestData {
   )
 
   internal static let passwordWithDescription: Self = .init(
-    resourceName: "Password and description",
+    resourceName: "Password with description and long note",
     mainURI: "https://passbolt.testrail.io/index.php?/cases/view/10599",
-    username: "Automate",
+    username: "automate",
     password: "TestPassword123!",
     description: "Description is encrypted",
     note: "Description is encrypted",
@@ -106,9 +106,9 @@ extension ResourceTestData {
   )
 
   internal static let passwordDescriptionTOTP: Self = .init(
-    resourceName: "Password description totp",
+    resourceName: "Password, Description and TOTP - v4",
     mainURI: "https://passbolt.testrail.io/index.php?/cases/view/10599",
-    username: "Automate",
+    username: "BettyAutomate",
     password: "TestPassword123!",
     description: "Description encrypted - password-description-totp",
     note: "Description encrypted - password-description-totp",
@@ -116,7 +116,7 @@ extension ResourceTestData {
   )
 
   internal static let testResource: Self = .init(
-    resourceName: "TestiOS",
+    resourceName: "iOSTestResource",
     mainURI: "UrlTestOniOS",
     username: "UsernameTestOniOS",
     password: "PasswordTestOniOS",
@@ -151,7 +151,7 @@ internal struct TOTPTestData {
 extension TOTPTestData {
 
   internal static let standaloneTOTP: Self = .init(
-    resourceName: "A Standalone TOTP",
+    resourceName: "Standalone TOTP",
     iconIdentifier: "KeepassIconSet/totp"
   )
 }

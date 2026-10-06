@@ -61,12 +61,20 @@ internal class UITestCase: XCTestCase {
     self.configureLauncher()
     self.continueAfterFailure = false
     let initialAccount: MockAccount? = self.launcher.accounts.first
+    let selectsInitialAccount: Bool = self.launcher.accounts.count > 1
     let authorizesDuringSetUp: Bool = self.authorizesDuringSetUp
     let application: XCUIApplication = await self.application
     await application.launch()
     await MainActor.run {
       UITestFlow(application: application) {
         if let initialAccount: MockAccount = initialAccount {
+          // Injected accounts get random local identifiers, so the last used account cannot be preselected
+          // and with more than one account the application starts on the account list.
+          if selectsInitialAccount {
+            On(AccountSelectionScreen.self, timeout: .networkCall) { accountSelection in
+              Tap(accountSelection.accountRow(of: initialAccount), "Select the initial account")
+            }
+          }
           if authorizesDuringSetUp {
             Login(account: initialAccount)
             On(HomeScreen.self, timeout: .networkCall) { _ in
@@ -92,8 +100,48 @@ internal class UITestCase: XCTestCase {
     }
   }
 
+  /// Relaunches the application without accounts and terminates it. Injected accounts stay in the keychain,
+  /// the configuration only adds accounts - it is the launch without accounts which removes them
+  /// (the data integrity check drops every account missing from the emptied accounts list).
+  internal func removeStoredAccounts() async {
+    await MainActor.run {
+      let application: XCUIApplication = .init()
+      var launchArguments: Array<String> = AppLauncher().asLaunchArguments
+      launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+      application.launchArguments = launchArguments
+      application.launch()
+      UITestFlow(application: application) {
+        On(WelcomeScreen.self, timeout: .networkCall) { _ in
+          // Stored accounts are removed before the welcome screen is displayed
+        }
+      }
+      .run()
+      application.terminate()
+    }
+  }
+
   @MainActor override func waitForExpectations(timeout: TimeInterval, handler: (@Sendable ((any Error)?) -> Void)? = nil) {
     assertionFailure("Use XCTNSPredicateExpectation instead of XCTExpectation in UITests")
+  }
+
+  private var didDumpHierarchy: Bool = false
+
+  /// Dumps the UI hierarchy once per test, at the moment of the first failure - by tear down the screen may
+  /// have changed. Runtime warnings are recorded here as issues too, but they do not fail the test.
+  override func record(_ issue: XCTIssue) {
+    let failsTest: Bool = [XCTIssue.IssueType.assertionFailure, .thrownError, .uncaughtException].contains(issue.type)
+    if failsTest, self.didDumpHierarchy == false, Thread.isMainThread,
+      let application: XCUIApplication = self.applicationValue
+    {
+      self.didDumpHierarchy = true
+      let hierarchy: String = MainActor.assumeIsolated { application.debugDescription }
+      print("UI hierarchy at failure of \(self.name):\n\(hierarchy)")
+      let attachment: XCTAttachment = .init(string: hierarchy)
+      attachment.name = "UI hierarchy at failure"
+      attachment.lifetime = .keepAlways
+      self.add(attachment)
+    }
+    super.record(issue)
   }
 
   /// Awaits the launched `XCUIApplication`, builds a `UITestFlow` for the supplied steps and runs it.
@@ -114,17 +162,10 @@ internal class UITestCase: XCTestCase {
 internal struct AppLauncher {
 
   private(set) fileprivate var accounts: Array<MockAccount> = .init()
-  private(set) fileprivate var lastUsedAccountID: String?
 
   @discardableResult
   mutating internal func with(account: MockAccount) -> Self {
     self.accounts.append(account)
-    return self
-  }
-
-  @discardableResult
-  mutating internal func with(lastUsedAccountID: String) -> Self {
-    self.lastUsedAccountID = lastUsedAccountID
     return self
   }
 
@@ -143,7 +184,7 @@ internal struct AppLauncher {
       launchArguments.append("-com.apple.configuration.managed")
       launchArguments.append("<dict><key>accounts</key><array>\(encodedAccounts)</array><key>disableUpdateCheck</key><true/></dict>")
       launchArguments.append("-lastUsedAccount")
-      launchArguments.append("\(self.lastUsedAccountID ?? "")")
+      launchArguments.append("")
     }
     // We also want to reset the timestamp of the last app rate check and the login count
     // to avoid having the rating pop up during tests
