@@ -30,7 +30,7 @@ final internal class ShareResourceTests: UITestCase {
     let account: MockAccount = .automation
 
     await executeSteps {
-      SelectAllItemsFilter()
+      SelectFilter(.allItems)
       CreateResource(
         resourceName: resourceName
       )
@@ -63,7 +63,7 @@ final internal class ShareResourceTests: UITestCase {
     let resourceName: ResourceName = "iOSShareTests".withDateSuffix().withRandomSuffix()
 
     await executeSteps {
-      SelectAllItemsFilter()
+      SelectFilter(.allItems)
       CreateResource(resourceName: resourceName)
       VerifySnackBarMessage(expectedMessage: "New password has been created")
       OpenResourceDetails(resourceName: resourceName)
@@ -105,40 +105,6 @@ final internal class ShareResourceTests: UITestCase {
 
 // MARK: - Helper Steps
 
-internal struct VerifyPermissionCellCount: UITestStep {
-
-  internal var name: String { "Verify permission cell count" }
-
-  private let collectionView: XCUIElement
-  private let expectedCount: Int
-  private let file: StaticString
-  private let line: UInt
-
-  internal init(
-    collectionView: XCUIElement,
-    expectedCount: Int,
-    file: StaticString = #fileID,
-    line: UInt = #line
-  ) {
-    self.collectionView = collectionView
-    self.expectedCount = expectedCount
-    self.file = file
-    self.line = line
-  }
-
-  @MainActor
-  internal func execute() throws {
-    let cellCount: Int = collectionView.cells.count
-    if cellCount != expectedCount {
-      throw AssertionFailure(
-        "Expected \(expectedCount) permission cells but found \(cellCount)",
-        file: file,
-        line: line
-      )
-    }
-  }
-}
-
 internal struct VerifyPermissionCell: UITestStep {
 
   internal var name: String { "Verify permission cell for \(expectedName)" }
@@ -178,100 +144,5 @@ internal struct VerifyPermissionCell: UITestStep {
         line: line
       )
     }
-  }
-}
-
-/// Adds a group to the recipients on the confirmation screen, which is where a share is composed.
-internal struct AddPermissionForGroup: UITestStep {
-
-  internal var name: String { "Add permission for \(groupName)" }
-
-  private let groupName: String
-
-  internal init(groupName: String) {
-    self.groupName = groupName
-  }
-
-  @MainActor
-  internal func execute() throws {
-    application.descendants(matching: .any)
-      .matching(identifier: "permissions.confirm.add")
-      .firstMatch
-      .tap()
-
-    // The picker refreshes users and groups from the server before opening. Its field answers to
-    // `permissions.confirm.add.search`, not `search.view.input` - the identifier set on the whole `SearchView`
-    // replaces the one its text field carries, and lands on the search icon too, hence the `textFields` query.
-    let textField: XCUIElement = application.textFields["permissions.confirm.add.search"]
-    guard textField.waitForExistence(timeout: .slowNetworkCall)
-    else { throw AssertionFailure("Recipient picker was not shown") }
-    textField.tap()
-    textField.typeText(groupName)
-    // Apply is anchored to the bottom of the picker, where the search keyboard would swallow the tap.
-    dismissKeyboardIfPresent()
-
-    let groupCandidate: XCUIElement = application.descendants(matching: .any)
-      .matching(identifier: "permissions.confirm.add.group.\(groupName)")
-      .firstMatch
-    guard groupCandidate.waitForExistence(timeout: .networkCall)
-    else { throw AssertionFailure("Group candidate '\(groupName)' not offered") }
-    groupCandidate.tap()
-
-    let applyButton: XCUIElement = application.buttons["permissions.confirm.add.apply"]
-    guard applyButton.waitForExistence(timeout: .standardUI)
-    else { throw AssertionFailure("Apply was not offered in the recipient picker") }
-    guard applyButton.isHittable
-    else { throw AssertionFailure("Apply is covered by another view - the picker cannot be applied") }
-    applyButton.tap()
-
-    // Applying fetches the recipient's key and membership before the row appears. Waiting for *hittable* also
-    // proves the picker closed - `Tap` only checks existence, so a button beneath it would be tapped through.
-    let addedRow: XCUIElement = application.descendants(matching: .any)
-      .matching(identifier: "permissions.confirm.row.\(groupName)")
-      .firstMatch
-    try WaitFor(
-      addedRow,
-      predicate: "isHittable == true",
-      timeout: .slowNetworkCall,
-      "Group '\(groupName)' added to the recipients"
-    )
-    .execute()
-  }
-}
-
-/// Removes a group from the recipients by opening its details from the confirmation screen and using the Remove
-/// action there. The list itself offers no removal - a level change or a removal is only committed from details.
-internal struct RemovePermissionForGroup: UITestStep {
-
-  internal var name: String { "Remove permission for \(groupName)" }
-
-  private let groupName: String
-
-  internal init(groupName: String) {
-    self.groupName = groupName
-  }
-
-  @MainActor
-  internal func execute() throws {
-    let groupRow: XCUIElement = application.descendants(matching: .any)
-      .matching(identifier: "permissions.confirm.row.\(groupName)")
-      .firstMatch
-    guard groupRow.waitForExistence(timeout: .networkCall)
-    else { throw AssertionFailure("Recipient row '\(groupName)' not found") }
-    groupRow.tap()
-
-    let removeButton: XCUIElement = application.buttons["permissions.confirm.group.remove"]
-    guard removeButton.waitForExistence(timeout: .networkCall)
-    else { throw AssertionFailure("Remove was not offered in the details of '\(groupName)'") }
-    removeButton.tap()
-
-    // Removing returns to the recipient list, so the row going is what proves it landed.
-    try WaitFor(
-      groupRow,
-      predicate: "exists == false",
-      timeout: .standardUI,
-      "Recipient '\(groupName)' removed from the list"
-    )
-    .execute()
   }
 }

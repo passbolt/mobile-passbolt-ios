@@ -35,75 +35,7 @@ final internal class SettingsScreen: Screen {
   internal lazy var accounts: XCUIElement = self.application.buttons["settings.main.item.accounts.title"]
   internal lazy var termsAndLicenses: XCUIElement = self.application.buttons["settings.main.item.terms.and.licenses.title"]
   internal lazy var logs: XCUIElement = self.application.buttons["Debug, logs"]
+  internal lazy var expertSettings: XCUIElement = self.application.buttons["settings.main.item.expert.title"]
   internal lazy var signOut: XCUIElement = self.application.buttons["settings.main.item.sign.out.title"]
   internal lazy var confirmationAlert: XCUIElement = self.application.alerts.firstMatch
-}
-
-internal struct VerifySettingsEntry: UITestStep {
-
-  internal var name: String { "Verifying \(title) settings entry" }
-
-  private let title: String
-  private let iconName: String
-  private let hasDisclosureIndicator: Bool
-  private let element: XCUIElement
-  private let file: StaticString
-  private let line: UInt
-
-  internal init(
-    title: String,
-    iconName: String,
-    hasDisclosureIndicator: Bool,
-    with element: XCUIElement,
-    file: StaticString = #fileID,
-    line: UInt = #line
-  ) {
-    self.title = title
-    self.iconName = iconName
-    self.hasDisclosureIndicator = hasDisclosureIndicator
-    self.element = element
-    self.file = file
-    self.line = line
-  }
-
-  @MainActor
-  internal func execute() throws {
-    let icon: XCUIElement = element.images.firstMatch
-    let title: XCUIElement = element.staticTexts.firstMatch
-
-    if !icon.exists {
-      throw ElementInvalid(
-        elementName: "icon with name \(iconName)",
-        file: file,
-        line: line
-      )
-    }
-    if !title.exists {
-      throw ElementInvalid(
-        elementName: "title with name \(title.label)",
-        file: file,
-        line: line
-      )
-    }
-    if element.images["ChevronRight"].exists != hasDisclosureIndicator {
-      throw ElementInvalid(
-        elementName: "disclosure indicator",
-        file: file,
-        line: line
-      )
-    }
-  }
-
-  struct ElementInvalid: Error {
-
-    private let elementName: String
-    private let file: StaticString
-    private let line: UInt
-
-    fileprivate init(elementName: String, file: StaticString, line: UInt) {
-      self.elementName = elementName
-      self.file = file
-      self.line = line
-    }
-  }
 }

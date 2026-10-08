@@ -48,6 +48,15 @@ private enum ResourceTagsListRowData: DynamicListItem {
       return 44
     }
   }
+
+  fileprivate var accessibilityIdentifier: String? {
+    switch self {
+    case .tag(let tag):
+      return "tags_list_tag_\(tag.slug.rawValue)"
+    case .loadingIndicator:
+      return "tags_list_loading_indicator"
+    }
+  }
 }
 
 extension ResourceTagsListRowData: Hashable {

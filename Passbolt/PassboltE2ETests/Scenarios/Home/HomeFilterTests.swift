@@ -140,7 +140,7 @@ final internal class HomeFilterTests: UITestCase {
 
     await executeSteps {
       Group("Create a dedicated resource") {
-        SelectAllItemsFilter()
+        SelectFilter(.allItems)
         CreateResource(
           resourceName: resourceName,
           uri: resource.mainURI,
@@ -192,7 +192,7 @@ final internal class HomeFilterTests: UITestCase {
       }
 
       Group("Delete the dedicated resource") {
-        SelectAllItemsFilter()
+        SelectFilter(.allItems)
         DeleteResource(resourceName: resourceName)
       }
     }

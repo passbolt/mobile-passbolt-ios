@@ -38,7 +38,7 @@ final internal class AccountsSettingsTests: UITestCase {
 
         VerifySettingsEntry(
           title: "Manage accounts",
-          iconName: "Accounts",
+          iconName: "People",
           hasDisclosureIndicator: true,
           with: accounts.manageAccounts
         )

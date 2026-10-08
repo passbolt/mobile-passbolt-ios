@@ -21,8 +21,6 @@
 // @since         v1.0
 //
 
-/// Mode-agnostic home list screen. Matches whichever list the app lands on (resources, folders,
-/// tags or user groups), since every mode exposes the same list container identifier.
 final internal class HomeListScreen: Screen {
 
   override var requiredElements: Array<XCUIElement> {
@@ -39,6 +37,10 @@ final internal class HomeListScreen: Screen {
   /// `SearchView` labels its trailing accessory slot `search.view.cancel` and that identifier replaces
   /// whatever the accessory itself declares, so the avatar is reachable only under that name.
   internal lazy var accountAvatar: XCUIElement = self.application.buttons["search.view.cancel"]
+
+  /// Leading navigation item, present only when the list is the content of a folder, a tag or a group -
+  /// the root of every presentation mode hides it.
+  internal lazy var backButton: XCUIElement = self.application.buttons["ArrowLeft"]
 
   /// Opens the "Filter view by" drawer. Present only while the search field is empty and unfocused -
   /// see `ClearSearchField`.
@@ -60,4 +62,36 @@ final internal class HomeListScreen: Screen {
       .matching(NSPredicate(format: "identifier == %@", "resources_list_resource_\(resourceName)"))
       .firstMatch
   }
+
+  /// Navigation bar of a list titled by its content rather than by a filter - a tag slug or a group name.
+  internal func navigationBar(titled title: String) -> XCUIElement {
+    self.application.navigationBars[title]
+  }
+
+  /// First resource cell currently in the hierarchy. The list is virtualized, so this is the first row of
+  /// the rendered window rather than of the whole data set - which is what makes it usable to tell that
+  /// the window moved after scrolling. The menu button of a row carries the row identifier as well, so it
+  /// is excluded by its label.
+  internal lazy var firstResourceCell: XCUIElement = self.application
+    .buttons
+    .matching(
+      NSPredicate(
+        format: "identifier BEGINSWITH %@ AND label != %@",
+        "resources_list_resource_",
+        "More"
+      )
+    )
+    .firstMatch
+
+  /// Menu ("More") button of the first rendered resource row - opens the resource contextual menu.
+  internal lazy var firstResourceCellMenuButton: XCUIElement = self.application
+    .buttons
+    .matching(
+      NSPredicate(
+        format: "identifier BEGINSWITH %@ AND label == %@",
+        "resources_list_resource_",
+        "More"
+      )
+    )
+    .firstMatch
 }

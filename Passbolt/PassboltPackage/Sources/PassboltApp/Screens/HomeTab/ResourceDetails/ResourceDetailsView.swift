@@ -327,6 +327,7 @@ internal struct ResourceDetailsView: ControlledView {
         },
         accessory: { DisclosureIndicatorImage() }
       )
+      .accessibilityIdentifier("resource.detail.tags.row")
     case .expiration(let isExpired, let expiryFormat):
       CommonListRow(
         content: {

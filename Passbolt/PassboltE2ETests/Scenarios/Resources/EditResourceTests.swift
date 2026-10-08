@@ -31,7 +31,7 @@ final internal class EditResourceTests: UITestCase {
     let application: XCUIApplication = await self.application
 
     await executeSteps {
-      SelectAllItemsFilter()
+      SelectFilter(.allItems)
       CreateResource(
         resourceName: randomName,
         uri: ResourceTestData.testResource.mainURI,

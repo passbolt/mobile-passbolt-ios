@@ -38,7 +38,7 @@ final internal class MarkResourceAsFavoriteTests: UITestCase {
 
     await executeSteps {
       Group("Create a dedicated resource") {
-        SelectAllItemsFilter()
+        SelectFilter(.allItems)
         CreateResource(
           resourceName: resourceName,
           uri: resource.mainURI,

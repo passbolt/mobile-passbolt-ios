@@ -34,7 +34,7 @@ final internal class PermissionConfirmationTests: UITestCase {
     let resourceName: ResourceName = "iOSConfirmShare".withDateSuffix().withRandomSuffix()
 
     await executeSteps {
-      SelectAllItemsFilter()
+      SelectFilter(.allItems)
       CreateResource(resourceName: resourceName)
       VerifySnackBarMessage(expectedMessage: "New password has been created")
       OpenResourceDetails(resourceName: resourceName)
@@ -71,7 +71,7 @@ final internal class PermissionConfirmationTests: UITestCase {
     let resourceName: ResourceName = "iOSConfirmShareCancel".withDateSuffix().withRandomSuffix()
 
     await executeSteps {
-      SelectAllItemsFilter()
+      SelectFilter(.allItems)
       CreateResource(resourceName: resourceName)
       VerifySnackBarMessage(expectedMessage: "New password has been created")
       OpenResourceDetails(resourceName: resourceName)
@@ -128,7 +128,7 @@ final internal class PermissionConfirmationTests: UITestCase {
     let application: XCUIApplication = await self.application
 
     await executeSteps {
-      SelectAllItemsFilter()
+      SelectFilter(.allItems)
       CreateResource(resourceName: resourceName)
       VerifySnackBarMessage(expectedMessage: "New password has been created")
       OpenResourceDetailsActionMenu(resourceName: resourceName)
@@ -265,7 +265,7 @@ final internal class PermissionConfirmationTests: UITestCase {
     let application: XCUIApplication = await self.application
 
     await executeSteps {
-      SelectAllItemsFilter()
+      SelectFilter(.allItems)
       CreateResource(resourceName: resourceName)
       VerifySnackBarMessage(expectedMessage: "New password has been created")
       OpenResourceDetails(resourceName: resourceName)
@@ -363,7 +363,7 @@ internal struct ShareResourceWithGroup: CombinedUITestStep {
   @UITestStepsBuilder
   @MainActor
   internal var steps: Array<UITestStep> {
-    SelectAllItemsFilter()
+    SelectFilter(.allItems)
     CreateResource(resourceName: self.resourceName)
     VerifySnackBarMessage(expectedMessage: "New password has been created")
     OpenResourceDetails(resourceName: self.resourceName)

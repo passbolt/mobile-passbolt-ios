@@ -110,6 +110,7 @@ internal struct ResourceTagsDetailsView: ControlledView {
               alignment: .leading
             )
             .padding(bottom: 8)
+            .accessibilityIdentifier("resource.detail.tags.screen.title")
         }
       }
     }
@@ -164,6 +165,7 @@ internal struct ResourceTagsDetailsView: ControlledView {
               )
             }
           )
+          .accessibilityIdentifier("resource.detail.tags.item.\(item.slug.rawValue)")
         }
       }
     }

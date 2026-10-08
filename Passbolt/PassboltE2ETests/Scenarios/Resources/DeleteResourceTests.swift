@@ -47,7 +47,7 @@ final internal class DeleteResourceTests: UITestCase {
     let application: XCUIApplication = await self.application
 
     await executeSteps {
-      SelectAllItemsFilter()
+      SelectFilter(.allItems)
       OpenResourceDetailsActionMenu(resource: .simplePasswordV4)
       On(ResourceDetailsActionMenuScreen.self) { menu in
         Tap(menu.deleteButton, "Delete password")
@@ -69,7 +69,7 @@ final internal class DeleteResourceTests: UITestCase {
     let application: XCUIApplication = await self.application
 
     await executeSteps {
-      SelectAllItemsFilter()
+      SelectFilter(.allItems)
       CreateResource(
         resourceName: randomName,
         uri: ResourceTestData.testResource.mainURI,

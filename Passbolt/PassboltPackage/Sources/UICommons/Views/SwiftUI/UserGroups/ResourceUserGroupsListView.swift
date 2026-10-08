@@ -48,6 +48,15 @@ private enum ResourceUserGroupsListRowData: DynamicListItem {
       return 44
     }
   }
+
+  fileprivate var accessibilityIdentifier: String? {
+    switch self {
+    case .userGroup(let group):
+      return "user_groups_list_group_\(group.name)"
+    case .loadingIndicator:
+      return "user_groups_list_loading_indicator"
+    }
+  }
 }
 
 extension ResourceUserGroupsListRowData: Hashable {

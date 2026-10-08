@@ -32,7 +32,7 @@ final internal class ViewResourceDetailsLayoutTests: UITestCase {
     let application: XCUIApplication = await self.application
 
     await executeSteps {
-      SelectAllItemsFilter()
+      SelectFilter(.allItems)
       OpenResourceDetails(resourceName: resource.resourceName)
       On(ResourceDetailsScreen.self) { screen in
         Group("Verify header") {
@@ -75,7 +75,7 @@ final internal class ViewResourceDetailsLayoutTests: UITestCase {
     let application: XCUIApplication = await self.application
 
     await executeSteps {
-      SelectAllItemsFilter()
+      SelectFilter(.allItems)
       OpenResourceDetails(resourceName: resource.resourceName)
       On(ResourceDetailsScreen.self) { screen in
         Group("Verify header") {
@@ -115,7 +115,7 @@ final internal class ViewResourceDetailsLayoutTests: UITestCase {
     let application: XCUIApplication = await self.application
 
     await executeSteps {
-      SelectAllItemsFilter()
+      SelectFilter(.allItems)
       OpenResourceDetails(resourceName: resource.resourceName)
       On(ResourceDetailsScreen.self) { screen in
         Group("Verify header") {
@@ -153,7 +153,7 @@ final internal class ViewResourceDetailsLayoutTests: UITestCase {
     let application: XCUIApplication = await self.application
 
     await executeSteps {
-      SelectAllItemsFilter()
+      SelectFilter(.allItems)
       OpenResourceDetails(resourceName: resource.resourceName)
       On(ResourceDetailsScreen.self) { screen in
         Group("Reveal description") {
@@ -178,7 +178,7 @@ final internal class ViewResourceDetailsLayoutTests: UITestCase {
     let application: XCUIApplication = await self.application
 
     await executeSteps {
-      SelectAllItemsFilter()
+      SelectFilter(.allItems)
       OpenResourceDetails(resourceName: resource.resourceName)
       On(ResourceDetailsScreen.self) { screen in
         ScrollDown()
@@ -207,7 +207,7 @@ final internal class ViewResourceDetailsLayoutTests: UITestCase {
     let application: XCUIApplication = await self.application
 
     await executeSteps {
-      SelectAllItemsFilter()
+      SelectFilter(.allItems)
       OpenResourceDetails(resourceName: resource.resourceName)
       On(ResourceDetailsScreen.self) { screen in
         Verify(screen.descriptionLabel.exists, "Description label")

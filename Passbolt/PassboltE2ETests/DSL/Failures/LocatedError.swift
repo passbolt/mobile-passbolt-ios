@@ -32,3 +32,4 @@ internal protocol LocatedError: Error {
 extension AssertionFailure: LocatedError {}
 extension ElementMissing: LocatedError {}
 extension TimeOut: LocatedError {}
+extension VerifySettingsEntry.ElementInvalid: LocatedError {}

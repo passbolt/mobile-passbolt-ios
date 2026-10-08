@@ -87,4 +87,10 @@ final internal class ResourceDetailsScreen: Screen {
   lazy var sharedWithSection: XCUIElement = self.application.staticTexts["Shared with"]
   lazy var permissionsTitle: XCUIElement = self.application.staticTexts["resource.detail.section.permissions.title"]
   lazy var permissionsContent: XCUIElement = self.application.images["resource.detail.section.permissions.content"].firstMatch
+  /// Row listing the tags of the resource - opens the read-only tags details. Present only when the tags
+  /// plugin is enabled on the instance.
+  lazy var tagsRow: XCUIElement = self.application
+    .descendants(matching: .any)
+    .matching(NSPredicate(format: "identifier == %@", "resource.detail.tags.row"))
+    .firstMatch
 }

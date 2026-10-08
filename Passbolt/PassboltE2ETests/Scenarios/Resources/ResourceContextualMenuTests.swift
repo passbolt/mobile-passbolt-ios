@@ -29,7 +29,7 @@ final internal class ResourceContextualMenuTests: UITestCase {
     let resource: ResourceTestData = .simplePasswordV4
 
     await executeSteps {
-      SelectAllItemsFilter()
+      SelectFilter(.allItems)
       OpenResourceListContextualMenu(resourceName: resource.resourceName)
       On(ResourceContextMenuScreen.self) { screen in
         Verify(screen.copyURLButton.exists, "Copy URL exists")
@@ -41,11 +41,27 @@ final internal class ResourceContextualMenuTests: UITestCase {
     }
   }
 
+  func test_resourceContextualMenu_ofDefaultResource() async throws {
+    let resource: ResourceTestData = .defaultResourceType
+
+    await executeSteps {
+      SelectFilter(.allItems)
+      OpenResourceListContextualMenu(resourceName: resource.resourceName)
+      On(ResourceContextMenuScreen.self) { screen in
+        Verify(screen.copyURLButton.exists, "Copy URL exists")
+        Verify(screen.copyUsernameButton.exists, "Copy username exists")
+        Verify(screen.copyPasswordButton.exists, "Copy password exists")
+        Verify(screen.copyDescriptionButton.exists, "Copy description exists")
+        Verify(screen.copyNoteButton.exists, "Copy note exists")
+      }
+    }
+  }
+
   func test_resourceContextualMenu_ofPasswordDescriptionAnNote() async throws {
     let resource: ResourceTestData = .passwordDescriptonNote
 
     await executeSteps {
-      SelectAllItemsFilter()
+      SelectFilter(.allItems)
       OpenResourceListContextualMenu(resourceName: resource.resourceName)
       On(ResourceContextMenuScreen.self) { screen in
         Verify(screen.copyURLButton.exists, "Copy URL does exist")

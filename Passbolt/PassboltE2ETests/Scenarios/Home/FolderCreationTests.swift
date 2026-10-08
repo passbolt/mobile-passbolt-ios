@@ -27,7 +27,7 @@ final internal class FolderCreationTests: UITestCase {
   /// https://passbolt.testrail.io/index.php?/cases/view/17611
   func test_onTheFoldersWorkspaceICanClickCreateButtonWhenV5ResourcesAreEnabledAndDefault() async throws {
     await executeSteps {
-      SelectFoldersFilter()
+      SelectFilter(.folders)
       On(FoldersScreen.self) { folders in
         Verify(folders.createButton.exists, "Create button exists")
         Tap(folders.createButton, "Create button")
@@ -46,7 +46,7 @@ final internal class FolderCreationTests: UITestCase {
   /// https://passbolt.testrail.io/index.php?/cases/view/8162
   func test_onTheFolderWorkspaceICanCancelCreationProcess() async throws {
     await executeSteps {
-      SelectFoldersFilter()
+      SelectFilter(.folders)
       On(FoldersScreen.self) { folders in
         Tap(folders.createButton, "Create button")
       }
@@ -62,7 +62,7 @@ final internal class FolderCreationTests: UITestCase {
   /// https://passbolt.testrail.io/index.php?/cases/view/8163
   func test_onTheFolderWorkspaceICanClickAddFolderAndOpenCreateFolderWorkspace() async throws {
     await executeSteps {
-      SelectFoldersFilter()
+      SelectFilter(.folders)
       On(FoldersScreen.self, timeout: .networkCall) { folders in
         Tap(folders.createButton, "Create button")
       }
@@ -82,7 +82,7 @@ final internal class FolderCreationTests: UITestCase {
   /// https://passbolt.testrail.io/index.php?/cases/view/8164
   func test_onTheRootFolderWorkspaceIWillSeeAnErrorWhenSavingFolderWithoutItsName() async throws {
     await executeSteps {
-      SelectFoldersFilter()
+      SelectFilter(.folders)
       On(FoldersScreen.self) { folders in
         Tap(folders.createButton, "Create button")
       }
@@ -100,7 +100,7 @@ final internal class FolderCreationTests: UITestCase {
   /// https://passbolt.testrail.io/index.php?/cases/view/8165
   func test_onTheRootFolderWorkspaceICanSaveNewFolder() async throws {
     await executeSteps {
-      SelectFoldersFilter()
+      SelectFilter(.folders)
       On(FoldersScreen.self) { folders in
         Tap(folders.createButton, "Create button")
       }
@@ -126,7 +126,7 @@ final internal class FolderCreationTests: UITestCase {
   func test_onTheFolderWorkspaceICanOpenFolder() async throws {
     let application: XCUIApplication = await self.application
     UITestFlow(application: application) {
-      SelectFoldersFilter()
+      SelectFilter(.folders)
       On(FoldersScreen.self) { folders in
         TypeText(FolderTestData.emptyFolder.folderName, into: folders.searchField)
         WaitFor(

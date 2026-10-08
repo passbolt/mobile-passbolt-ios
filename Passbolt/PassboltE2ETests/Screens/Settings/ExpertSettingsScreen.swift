@@ -21,36 +21,22 @@
 // @since         v1.0
 //
 
-internal typealias ResourceName = String
+final internal class ExpertSettingsScreen: Screen {
 
-internal struct OpenResourceDetails: CombinedUITestStep {
-
-  private let resourceNameProvider: () -> ResourceName
-
-  internal init(resourceName: @autoclosure @escaping () -> ResourceName) {
-    self.resourceNameProvider = resourceName
+  override internal var requiredElements: Array<XCUIElement> {
+    [
+      title,
+      requireAuthToggle,
+    ]
   }
 
-  @UITestStepsBuilder
-  @MainActor
-  internal var steps: Array<UITestStep> {
-    SelectAllItemsFilter()
-    On(AllResourcesListScreen.self) { screen in
-      TypeText(self.resourceNameProvider(), into: screen.searchField, "Search for resource")
-      WaitFor(
-        cell,
-        timeout: .longNetworkCall,
-        "Wait for cell to appear"
-      )
-      Tap(cell, "Tap on resource")
-    }
-  }
+  internal lazy var title: XCUIElement = self.application.staticTexts["Expert settings"].firstMatch
+  internal lazy var backButton: XCUIElement = self.application.buttons["ArrowLeft"]
+  internal lazy var requireAuthToggle: XCUIElement =
+    self.application.switches["settings.expert.item.require.auth.toggle"]
 
-  @MainActor
-  private var cell: XCUIElement {
-    application.scrollViews["home.list.collection.view"]
-      .buttons
-      .containing(.init(format: "label CONTAINS[cd] %@", resourceNameProvider()))
-      .firstMatch
+  /// State of the toggle. A switch reports it through its accessibility value - "1" when on.
+  internal var requireAuthEnabled: Bool {
+    (self.requireAuthToggle.value as? String) == "1"
   }
 }

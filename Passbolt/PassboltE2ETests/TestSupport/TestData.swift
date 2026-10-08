@@ -183,3 +183,39 @@ extension FolderTestData {
     folderName: "Automated tests folder iOS"
   )
 }
+
+// MARK: - UserGroupTestData
+
+internal struct UserGroupTestData {
+
+  internal let groupName: String
+
+  internal init(groupName: String) {
+    self.groupName = groupName
+  }
+}
+
+extension UserGroupTestData {
+
+  /// Group the automation account belongs to. It holds more than one page of resources (the explorers page
+  /// at 50), which is what makes the scrolling scenario meaningful.
+  internal static let bettyGroup: Self = .init(groupName: "Only Betty Group")
+}
+
+// MARK: - TagTestData
+
+internal struct TagTestData {
+
+  internal let slug: String
+
+  internal init(slug: String) {
+    self.slug = slug
+  }
+}
+
+extension TagTestData {
+
+  /// Tag carried by resources on the automation instance. Tags cannot be created from the application, so
+  /// the tags scenarios depend on this fixture existing on the server.
+  internal static let automate: Self = .init(slug: "#automate")
+}
