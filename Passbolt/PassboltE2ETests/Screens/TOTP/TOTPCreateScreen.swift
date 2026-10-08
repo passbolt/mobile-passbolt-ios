@@ -33,5 +33,7 @@ final internal class TOTPCreateScreen: Screen {
   internal lazy var header: XCUIElement = self.application.staticTexts["Create a resource"]
   internal lazy var nameField: XCUIElement = self.application.textFields["form.textfield.text.Name"]
   internal lazy var secretField: XCUIElement = self.application.textFields["form.textfield.text.Secret"]
+  internal lazy var mainURIField: XCUIElement = self.application.textFields["form.textfield.text.Main URI"]
   internal lazy var createButton: XCUIElement = self.application.buttons["screen.resource.edit"]
+  internal lazy var advancedSettingsButton: XCUIElement = self.application.buttons["View advanced settings"]
 }

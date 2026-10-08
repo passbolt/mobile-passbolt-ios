@@ -33,6 +33,7 @@ final internal class CreateResourceDrawerScreen: Screen {
 
   lazy var title: XCUIElement = self.application.staticTexts["Create a resource"]
   lazy var passwordOption: XCUIElement = self.application.staticTexts["Password"]
+  lazy var totpOption: XCUIElement = self.application.staticTexts["TOTP"]
   lazy var noteOption: XCUIElement = self.application.staticTexts["Note"]
   lazy var closeButton: XCUIElement = self.application.buttons["Close"]
 

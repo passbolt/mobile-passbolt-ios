@@ -108,6 +108,7 @@ internal struct AccountDetailsView: @MainActor ControlledView {
         self.with(\.avatarImage) { (avatarImage: Data?) in
           AvatarView(avatarImage: avatarImage)
         }
+        .accessibilityIdentifier("account.details.avatar")
         .frame(
           width: 96,
           height: 96,

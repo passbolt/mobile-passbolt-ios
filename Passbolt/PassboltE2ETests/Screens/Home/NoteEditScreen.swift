@@ -32,6 +32,15 @@ final internal class NoteEditScreen: Screen {
     ]
   }
 
+  internal lazy var title: XCUIElement = self.application.navigationBars["Create a resource"]
+  internal lazy var backButton: XCUIElement = self.application.buttons["ArrowLeft"]
+  internal lazy var nameLabel: XCUIElement = self.application.staticTexts["Name"]
+  internal lazy var noteSectionTitle: XCUIElement = self.application.staticTexts["Note"]
+  internal lazy var contentLabel: XCUIElement = self.application.staticTexts["Content"]
+  /// Explanation that the note content is a part of the secret, so it is not searchable.
+  internal lazy var secretDisclaimer: XCUIElement = self.application.staticTexts
+    .matching(NSPredicate(format: "label CONTAINS %@", "is part of the secret"))
+    .firstMatch
   internal lazy var nameField: XCUIElement = self.application.textFields["form.textfield.text.Name"]
   internal lazy var noteField: XCUIElement = self.application.textViews["form.textfield.long.text"]
   internal lazy var saveButton: XCUIElement = self.application.buttons["screen.resource.edit"]

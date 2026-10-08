@@ -54,4 +54,5 @@ final internal class ResourceEditScreen: Screen {
   lazy var mainURIField = self.application.textFields["form.textfield.text.Main URI"]
   lazy var usernameField = self.application.textFields["form.textfield.text.Username"]
   lazy var passwordField = self.application.secureTextFields["form.textfield.field"]
+  lazy var advancedSettingsButton: XCUIElement = self.application.buttons["View advanced settings"]
 }
