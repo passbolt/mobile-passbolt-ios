@@ -68,16 +68,7 @@ final class AccountsListStorageTests: LoadableFeatureTestCase<AccountsListStorag
     patch(
       \OSKeychain.loadMeta,
       with: { [unowned self] query in
-        .success(
-          self.mockKeychainStore
-            .filter { $0.query.key == query.key && ($0.query.tag == query.tag || query.tag == nil) }
-            .map {
-              OSKeychainItemMetadata(
-                key: .init(rawValue: $0.query.key.rawValue),
-                tag: $0.query.tag.map { .init(rawValue: $0.rawValue) }
-              )
-            }
-        )
+        self.mockLoadMeta(query)
       }
     )
     patch(
@@ -737,6 +728,94 @@ final class AccountsListStorageTests: LoadableFeatureTestCase<AccountsListStorag
     XCTAssertEqual(
       mockKeychainStore.map(\.data),
       []
+    )
+  }
+
+  func test_verifyDataIntegrity_keepsAccountsData_whenLoadingMFATokensFails() async throws {
+    try verifyDataIntegrityKeepsAccountsData(whenLoadingMetaFailsFor: "accountMFAToken")
+  }
+
+  func test_verifyDataIntegrity_keepsAccountsData_whenLoadingServerFingerprintsFails() async throws {
+    try verifyDataIntegrityKeepsAccountsData(whenLoadingMetaFailsFor: "serverFingerprint")
+  }
+
+  /// A failed read of one keychain item kind may only purge that kind - never the data accounts are built from.
+  private func verifyDataIntegrityKeepsAccountsData(
+    whenLoadingMetaFailsFor failingKey: OSKeychainQuery.Key
+  ) throws {
+    mockPreferencesStore["accountsList"] = [Account.mock_ada.localID.rawValue]
+    mockKeychainStore.set([
+      (
+        data: validAccountProfileKeychainData,
+        query: .init(
+          key: "accountProfile",
+          tag: .init(rawValue: Account.mock_ada.localID.rawValue),
+          requiresBiometrics: false
+        )
+      ),
+      (
+        data: validAccountKeychainData,
+        query: .init(
+          key: "account",
+          tag: .init(rawValue: Account.mock_ada.localID.rawValue),
+          requiresBiometrics: false
+        )
+      ),
+      (
+        data: validPrivateKeyKeychainData,
+        query: .init(
+          key: "accountArmoredKey",
+          tag: .init(rawValue: Account.mock_ada.localID.rawValue),
+          requiresBiometrics: false
+        )
+      ),
+      (
+        data: Data([0x01]),
+        query: .init(
+          key: failingKey,
+          tag: .init(rawValue: Account.mock_ada.localID.rawValue),
+          requiresBiometrics: false
+        )
+      ),
+    ])
+    patch(
+      \OSKeychain.loadMeta,
+      with: { [unowned self] query in
+        guard query.key != failingKey
+        else { return .failure(MockIssue.error()) }
+        return self.mockLoadMeta(query)
+      }
+    )
+    let storage: AccountsListStorage = try testedInstance()
+
+    let result: Result<Void, Error> = .init(catching: {
+      try storage.verifyDataIntegrity()
+    })
+
+    XCTAssertSuccess(result)
+    XCTAssertEqual(
+      mockPreferencesStore["accountsList"] as? Array<String>,
+      [Account.mock_ada.localID.rawValue]
+    )
+    XCTAssertEqual(
+      mockKeychainStore.map(\.data),
+      [validAccountProfileKeychainData, validAccountKeychainData, validPrivateKeyKeychainData]
+    )
+  }
+
+  /// Metadata of the items in `mockKeychainStore` matching the query, as the keychain would return it.
+  private nonisolated func mockLoadMeta(
+    _ query: OSKeychainQuery
+  ) -> Result<Array<OSKeychainItemMetadata>, Error> {
+    .success(
+      mockKeychainStore
+        .filter { $0.query.key == query.key && ($0.query.tag == query.tag || query.tag == nil) }
+        .map {
+          OSKeychainItemMetadata(
+            key: .init(rawValue: $0.query.key.rawValue),
+            tag: $0.query.tag.map { .init(rawValue: $0.rawValue) }
+          )
+        }
     )
   }
 }

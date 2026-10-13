@@ -118,7 +118,7 @@ extension AccountsListStorage {
         error.logged(
           info: .message("Failed to load account mfa tokens data, recovering with empty list")
         )
-        forceDelete(matching: .accountsProfilesQuery)
+        forceDelete(matching: .accountMFATokenQuery())
         storedAccountMFATokens = .init()
       }
       Diagnostics.debug("Stored account mfa tokens: \(storedAccountMFATokens)")
@@ -136,7 +136,7 @@ extension AccountsListStorage {
           .logged(
             info: .message("Failed to load account server fingerprint data, recovering with empty list")
           )
-        forceDelete(matching: .accountsProfilesQuery)
+        forceDelete(matching: .serverFingerprintQuery())
         storedServerFingerprints = .init()
       }
       Diagnostics.debug("Stored server fingerprints: \(storedServerFingerprints)")
