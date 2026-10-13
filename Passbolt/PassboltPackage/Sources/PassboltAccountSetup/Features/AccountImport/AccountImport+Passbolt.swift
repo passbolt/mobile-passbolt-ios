@@ -291,6 +291,33 @@ extension AccountImport {
         throw theError
       }
 
+      // verify that the imported fingerprint belongs to the imported private key,
+      // the fingerprint is later used as a trust anchor for the current user's public key
+      let computedFingerprint: Fingerprint
+      do {
+        let publicKey: ArmoredPGPPublicKey = try pgp.extractPublicKey(account.armoredKey, passphrase).get()
+        computedFingerprint = try pgp.extractFingerprint(publicKey).get()
+      }
+      catch {
+        Diagnostics.logger.info("...failed to compute key fingerprint!")
+        throw
+          error
+          .asTheError()
+          .pushing(.message("Cannot compute fingerprint of the transferred private key"))
+      }
+
+      guard computedFingerprint.rawValue.uppercased() == account.fingerprint.rawValue.uppercased()
+      else {
+        Diagnostics.logger.info("...fingerprint does not match the private key!")
+        let error: Error =
+          PGPFingerprintMismatch
+          .error("Transferred fingerprint does not match the private key")
+          .recording(account.fingerprint, for: "transferredFingerprint")
+          .recording(computedFingerprint, for: "computedFingerprint")
+        state.mutate { $0.error = error }
+        throw error
+      }
+
       do {
         let addedAccount: Account =
           try accounts
@@ -302,7 +329,7 @@ extension AccountImport {
               firstName: profile.firstName,
               lastName: profile.lastName,
               avatarImageURL: profile.avatarImageURL,
-              fingerprint: account.fingerprint,
+              fingerprint: computedFingerprint,
               armoredKey: account.armoredKey
             )
           )

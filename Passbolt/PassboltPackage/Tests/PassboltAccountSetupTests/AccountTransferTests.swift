@@ -616,9 +616,148 @@ final class AccountTransferTests: LoadableFeatureTestCase<AccountImport>, @unche
     XCTAssertEqual(result.value?.currentPage, 0)
     XCTAssertEqual(result.value?.status, .cancel)
   }
+
+  func test_completeTransfer_storesComputedFingerprint_whenFingerprintMatches() async throws {
+    let result: UnsafeSendable<AccountTransferData> = .init()
+    patch(
+      \AccountTransferUpdateNetworkOperation.execute,
+      with: always(accountTransferUpdateResponse)
+    )
+    patch(
+      \Accounts.storedAccounts,
+      with: always([])
+    )
+    patch(
+      \Accounts.addAccount,
+      with: { (transferData: AccountTransferData) throws -> Account in
+        result.value = transferData
+        return transferedAccount
+      }
+    )
+    patch(
+      \Session.authorize,
+      with: always(Void())
+    )
+    patch(
+      \PGP.verifyPassphrase,
+      with: always(.success)
+    )
+    patch(
+      \PGP.extractPublicKey,
+      with: always(.success(transferedPublicKey))
+    )
+    // QR code carries the lowercase fingerprint, comparison has to ignore the case
+    patch(
+      \PGP.extractFingerprint,
+      with: always(.success(transferedKeyFingerprint))
+    )
+
+    let accountTransfer: AccountImport = try testedInstance()
+
+    try await processAllParts(using: accountTransfer)
+    try await accountTransfer.completeTransfer("passphrase")
+
+    XCTAssertEqual(result.value?.fingerprint, transferedKeyFingerprint)
+  }
+
+  func test_completeTransfer_fails_whenFingerprintDoesNotMatchPrivateKey() async throws {
+    let result: UnsafeSendable<AccountTransferData> = .init()
+    patch(
+      \AccountTransferUpdateNetworkOperation.execute,
+      with: always(accountTransferUpdateResponse)
+    )
+    patch(
+      \Accounts.storedAccounts,
+      with: always([])
+    )
+    patch(
+      \Accounts.addAccount,
+      with: { (transferData: AccountTransferData) throws -> Account in
+        result.value = transferData
+        return transferedAccount
+      }
+    )
+    patch(
+      \PGP.verifyPassphrase,
+      with: always(.success)
+    )
+    patch(
+      \PGP.extractPublicKey,
+      with: always(.success(transferedPublicKey))
+    )
+    patch(
+      \PGP.extractFingerprint,
+      with: always(.success("0000000000000000000000000000000000000000"))
+    )
+
+    let accountTransfer: AccountImport = try testedInstance()
+
+    try await processAllParts(using: accountTransfer)
+
+    do {
+      try await accountTransfer.completeTransfer("passphrase")
+      XCTFail("Expected error to be thrown")
+    }
+    catch {
+      XCTAssertError(error, matches: PGPFingerprintMismatch.self)
+    }
+    XCTAssertNil(result.value)
+  }
+
+  func test_completeTransfer_fails_whenFingerprintCannotBeComputed() async throws {
+    let result: UnsafeSendable<AccountTransferData> = .init()
+    patch(
+      \AccountTransferUpdateNetworkOperation.execute,
+      with: always(accountTransferUpdateResponse)
+    )
+    patch(
+      \Accounts.storedAccounts,
+      with: always([])
+    )
+    patch(
+      \Accounts.addAccount,
+      with: { (transferData: AccountTransferData) throws -> Account in
+        result.value = transferData
+        return transferedAccount
+      }
+    )
+    patch(
+      \PGP.verifyPassphrase,
+      with: always(.success)
+    )
+    patch(
+      \PGP.extractPublicKey,
+      with: always(.failure(MockIssue.error()))
+    )
+
+    let accountTransfer: AccountImport = try testedInstance()
+
+    try await processAllParts(using: accountTransfer)
+
+    do {
+      try await accountTransfer.completeTransfer("passphrase")
+      XCTFail("Expected error to be thrown")
+    }
+    catch {
+      XCTAssertError(error, matches: MockIssue.self)
+    }
+    XCTAssertNil(result.value)
+  }
 }
 
 extension AccountTransferTests {
+
+  private func processAllParts(
+    using accountTransfer: AccountImport
+  ) async throws {
+    try await processPart(qrCodePart0, using: accountTransfer)
+    try await processPart(qrCodePart1, using: accountTransfer)
+    try await processPart(qrCodePart2, using: accountTransfer)
+    try await processPart(qrCodePart3, using: accountTransfer)
+    try await processPart(qrCodePart4, using: accountTransfer)
+    try await processPart(qrCodePart5, using: accountTransfer)
+    try await processPart(qrCodePart6, using: accountTransfer)
+  }
 
   private func processPart(
     _ part: String,
@@ -647,6 +786,11 @@ private let transferedAccount: Account = .init(
   userID: .init(uuidString: "f848277c-5398-58f8-a82a-72397af2d450")!,
   fingerprint: "FINGERPRINT"
 )
+
+private let transferedPublicKey: ArmoredPGPPublicKey = "TRANSFERED_PUBLIC_KEY"
+
+/// Fingerprint of the key from `qrCodePart1`, uppercased the same way `PGP.extractFingerprint` returns it.
+private let transferedKeyFingerprint: Fingerprint = "03F60E958F4CB29723ACDF761353B5B15D9B054F"
 
 private let transferedAccountWithProfile: AccountWithProfile = .init(
   account: transferedAccount,
