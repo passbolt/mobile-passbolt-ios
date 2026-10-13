@@ -152,4 +152,23 @@ final internal class FolderCreationTests: UITestCase {
     }
     .run()
   }
+
+  /// https://passbolt.testrail.io/index.php?/cases/view/3179
+  ///
+  /// The created resource is deleted at the end so repeated runs keep the folder tree unchanged.
+  func test_asAMobileUserOnAFolderPageICanCreateAResourceWithinTheFolder() async throws {
+    let folder: FolderTestData = FolderTreeTestData.tree
+    let resourceName: String = "iOSFolderCreateTest".withDateSuffix().withRandomSuffix()
+    await executeSteps {
+      OpenFolder(folder)
+      CreateResourceInFolder(resourceName: resourceName)
+      On(FolderContentScreen.self, timeout: .longNetworkCall) { content in
+        WaitFor(content.title(of: folder.folderName), timeout: .longNetworkCall, "Back on the folder page")
+        WaitFor(content.resourceRow(named: resourceName), timeout: .longNetworkCall, "Created resource is listed")
+      }
+      Group("Delete the created resource") {
+        DeleteResource(resourceName: resourceName)
+      }
+    }
+  }
 }

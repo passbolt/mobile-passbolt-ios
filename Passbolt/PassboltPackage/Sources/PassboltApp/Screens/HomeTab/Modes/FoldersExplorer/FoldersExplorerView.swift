@@ -46,7 +46,10 @@ internal struct FoldersExplorerView: ControlledView {
         self.searchView(with: state)
       },
       titleLeadingItem: EmptyView.init,
-      titleTrailingItem: { IconButton(iconName: .more, action: { await self.controller.presentResourceFolderMenu() }) },
+      titleTrailingItem: {
+        IconButton(iconName: .more, action: { await self.controller.presentResourceFolderMenu() })
+          .accessibilityIdentifier("folder.explorer.menu.button")
+      },
       contentView: {
         self.contentView(with: state)
       }

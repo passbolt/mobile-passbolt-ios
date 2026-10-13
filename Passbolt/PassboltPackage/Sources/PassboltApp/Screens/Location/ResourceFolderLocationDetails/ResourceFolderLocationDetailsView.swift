@@ -80,6 +80,7 @@ internal struct ResourceFolderLocationDetailsView: ControlledView {
       ScrollView {
         FolderLocationTreeView(location: state.folderLocation)
       }
+      .accessibilityIdentifier("folder.location.details.tree")
     }
     .padding(16)
   }

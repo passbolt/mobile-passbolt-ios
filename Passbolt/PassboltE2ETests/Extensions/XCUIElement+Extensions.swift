@@ -46,4 +46,9 @@ extension XCUIElement {
   internal var hasKeyboardFocus: Bool {
     self.value(forKey: "hasKeyboardFocus") as? Bool ?? false
   }
+
+  /// Whether the element is laid out above the other one. Both have to exist for the result to be meaningful.
+  @MainActor internal func isAbove(_ other: XCUIElement) -> Bool {
+    self.frame.minY < other.frame.minY
+  }
 }

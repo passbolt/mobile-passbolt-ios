@@ -23,24 +23,24 @@
 
 /// Clears the home search field and drops its focus so the filter menu button becomes available again.
 ///
-/// While the search field holds text and/or keeps keyboard focus, the leading filter menu button
-/// (`search.view.menu`) is replaced by the search icon. The trailing clear/dismiss button
-/// (`search.view.account`) first clears the text and then, on a second tap, drops the focus, which
-/// restores the menu button. This is a no-op when the field is already empty and unfocused.
+/// While the search field keeps keyboard focus, the leading filter menu button (`search.view.menu`) is replaced
+/// by the search icon. The trailing clear/dismiss button (`search.view.account`) is shown while the field keeps
+/// focus or holds text - the menu button alone is not enough to tell the field is empty, because an unfocused
+/// field with text (e.g. after coming back from another screen) shows the menu button too. A tap on the
+/// clear button first clears the text and then, on a second tap, drops the focus. The step taps it until it
+/// disappears, which leaves the field empty and unfocused. This is a no-op when the field is already in that state.
 internal struct ClearSearchField: UITestStep {
 
   internal let name: String = "ClearSearchField"
 
   @MainActor internal func execute() throws {
-    let menuButton: XCUIElement = self.application.buttons["search.view.menu"]
     let clearButton: XCUIElement = self.application.buttons["search.view.account"]
     let maxIterations: Int = 3
     var iteration: Int = 0
-    while menuButton.exists == false && iteration < maxIterations {
-      guard clearButton.exists else { break }
+    while clearButton.exists && iteration < maxIterations {
       clearButton.tap()
-      let predicate: NSPredicate = .init(format: "exists == true")
-      let expectation: XCTNSPredicateExpectation = .init(predicate: predicate, object: menuButton)
+      let predicate: NSPredicate = .init(format: "exists == false")
+      let expectation: XCTNSPredicateExpectation = .init(predicate: predicate, object: clearButton)
       _ = XCTWaiter().wait(for: [expectation], timeout: 1)
       iteration += 1
     }

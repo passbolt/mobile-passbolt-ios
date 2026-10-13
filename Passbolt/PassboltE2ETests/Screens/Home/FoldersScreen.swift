@@ -21,7 +21,8 @@
 // @since         v1.0
 //
 
-final internal class FoldersScreen: Screen {
+/// Root of the folders explorer - the "Folders" filter of the home screen.
+final internal class FoldersScreen: Screen, FolderContentListing {
 
   override internal var requiredElements: Array<XCUIElement> {
     [
@@ -29,6 +30,10 @@ final internal class FoldersScreen: Screen {
     ]
   }
 
+  internal lazy var title: XCUIElement = self.application.navigationBars["Folders"]
   internal lazy var createButton: XCUIElement = self.application.buttons["folder_contents_create_button"]
   internal lazy var searchField: XCUIElement = self.application.textFields["search.view.input"]
+  /// Present only on a folder page - the root has neither a back arrow nor a folder menu.
+  internal lazy var backButton: XCUIElement = self.application.buttons["ArrowLeft"]
+  internal lazy var menuButton: XCUIElement = self.application.buttons["folder.explorer.menu.button"]
 }

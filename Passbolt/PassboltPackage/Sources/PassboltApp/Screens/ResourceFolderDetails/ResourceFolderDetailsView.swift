@@ -133,6 +133,7 @@ internal struct ResourceFolderDetailsView: @MainActor ControlledView {
           }
         }
       )
+      .accessibilityIdentifier("folder.details.location.button")
       .frame(height: 36)
       .padding(bottom: 24)
 
@@ -155,6 +156,7 @@ internal struct ResourceFolderDetailsView: @MainActor ControlledView {
               }
             }
           )
+          .accessibilityIdentifier("folder.details.permissions.button")
           .frame(height: 64)
         }  // else no view
       }
