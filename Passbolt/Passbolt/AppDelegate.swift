@@ -44,4 +44,11 @@ internal class AppDelegate: UIResponder, UIApplicationDelegate {
       sessionRole: connectingSceneSession.role
     )
   }
+
+  internal func application(
+    _ application: UIApplication,
+    shouldAllowExtensionPointIdentifier extensionPointIdentifier: UIApplication.ExtensionPointIdentifier
+  ) -> Bool {
+    extensionPointIdentifier != .keyboard
+  }
 }
