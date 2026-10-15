@@ -474,7 +474,7 @@ extension PermissionSnapshotServiceTests {
     _ message: DisplayableString
   ) -> String {
     message.string(
-      localizaton: { (key: LocalizedString.Key, _, _) -> String in "\(key.rawValue)|%@" }
+      localization: { (key: LocalizedString.Key, _, _) -> String in "\(key.rawValue)|%@" }
     )
   }
 

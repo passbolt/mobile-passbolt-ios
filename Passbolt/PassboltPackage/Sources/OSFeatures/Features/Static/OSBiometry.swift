@@ -137,7 +137,7 @@ extension OSBiometry {
           try await withUnsafeThrowingContinuation { (continuation: UnsafeContinuation<Void, Error>) in
             context.evaluatePolicy(
               .deviceOwnerAuthenticationWithBiometrics,
-              localizedReason: NSLocalizedString("biometrics.usage.reason", bundle: .localization, comment: "")
+              localizedReason: DisplayableString.localized(key: "biometrics.usage.reason").string()
             ) { (granted: Bool, error: Error?) in
               if case .none = error, granted {
                 continuation.resume()

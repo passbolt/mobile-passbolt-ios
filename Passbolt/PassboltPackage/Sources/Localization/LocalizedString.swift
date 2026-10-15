@@ -61,17 +61,10 @@ public struct LocalizedString {
 
   public func resolve(
     with arguments: Array<CVarArg> = .init(),
-    localizaton: (_ key: Key, _ tableName: String?, _ bundle: Bundle) -> String = {
-      (key: Key, tableName: String?, bundle: Bundle) -> String in
-      NSLocalizedString(
-        key.rawValue,
-        tableName: tableName,
-        bundle: bundle,
-        comment: ""
-      )
-    }
+    localization: (_ key: Key, _ tableName: String?, _ bundle: Bundle) -> String =
+      LocalizedString.localize(key:tableName:bundle:)
   ) -> String {
-    let string: String = localizaton(self.key, self.tableName, self.bundle)
+    let string: String = localization(self.key, self.tableName, self.bundle)
 
     let joinedArguments: Array<CVarArg> = self.arguments + arguments
 
@@ -84,6 +77,51 @@ public struct LocalizedString {
         arguments: joinedArguments
       )
     }
+  }
+
+  /// Looks up the key in the current language and falls back to English when the key is missing there.
+  /// The system does not fall back per key - it returns the key itself when a translation is missing.
+  public static func localize(
+    key: Key,
+    tableName: String?,
+    bundle: Bundle
+  ) -> String {
+    localize(
+      key: key,
+      tableName: tableName,
+      bundle: bundle,
+      fallbackBundle: bundle == .localization ? .localizationFallback : .none
+    )
+  }
+
+  internal static func localize(
+    key: Key,
+    tableName: String?,
+    bundle: Bundle,
+    fallbackBundle: @autoclosure () -> Bundle?
+  ) -> String {
+    let missingMarker: String = "\u{0}missing.localization"
+    let localized: String = NSLocalizedString(
+      key.rawValue,
+      tableName: tableName,
+      bundle: bundle,
+      value: missingMarker,
+      comment: ""
+    )
+
+    guard localized == missingMarker
+    else { return localized }
+
+    guard let fallbackBundle: Bundle = fallbackBundle()
+    else { return key.rawValue }
+
+    return NSLocalizedString(
+      key.rawValue,
+      tableName: tableName,
+      bundle: fallbackBundle,
+      value: key.rawValue,
+      comment: ""
+    )
   }
 }
 

@@ -22,7 +22,6 @@
 //
 
 import class Foundation.Bundle
-import func Foundation.NSLocalizedString
 
 public enum DisplayableString {
 
@@ -63,15 +62,8 @@ extension DisplayableString {
 
   public func string(
     with arguments: Array<CVarArg> = .init(),
-    localizaton: @escaping (_ key: LocalizedString.Key, _ tableName: String?, _ bundle: Bundle) -> String = {
-      (key: LocalizedString.Key, tableName: String?, bundle: Bundle) -> String in
-      NSLocalizedString(
-        key.rawValue,
-        tableName: tableName,
-        bundle: bundle,
-        comment: ""
-      )
-    }
+    localization: @escaping (_ key: LocalizedString.Key, _ tableName: String?, _ bundle: Bundle) -> String =
+      LocalizedString.localize(key:tableName:bundle:)
   ) -> String {
     switch self {
     case .raw(let string):
@@ -90,7 +82,7 @@ extension DisplayableString {
         localizedString
         .resolve(
           with: arguments,
-          localizaton: localizaton
+          localization: localization
         )
     }
   }

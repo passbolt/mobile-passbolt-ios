@@ -746,6 +746,15 @@ let package = Package(
       ]
     ),
     .testTarget(
+      name: "LocalizationTests",
+      dependencies: [
+        "Localization"
+      ],
+      resources: [
+        .copy("Fixtures")
+      ]
+    ),
+    .testTarget(
       name: "CommonModelsTests",
       dependencies: [
         "CommonModels",

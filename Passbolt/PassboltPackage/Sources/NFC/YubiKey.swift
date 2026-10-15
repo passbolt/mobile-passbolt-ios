@@ -24,8 +24,6 @@
 import CommonModels
 import Features
 
-import func Foundation.NSLocalizedString
-
 public struct YubiKey: Sendable {
 
   public var read: @Sendable () -> AnyPublisher<String, Error>

@@ -26,4 +26,11 @@ import class Foundation.Bundle
 extension Bundle {
 
   public static var localization: Bundle { Bundle.module }
+
+  /// Bundle of the development language, used when a key is missing in the current language.
+  internal static let localizationFallback: Bundle? = {
+    guard let path: String = Bundle.module.path(forResource: "en", ofType: "lproj")
+    else { return .none }
+    return Bundle(path: path)
+  }()
 }
