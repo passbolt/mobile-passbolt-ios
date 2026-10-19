@@ -67867,6 +67867,72 @@
         }
       }
     },
+    "trust.insights.warning.cancel.button.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "trust.insights.warning.continue.button.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue"
+          }
+        }
+      }
+    },
+    "trust.insights.warning.continue.countdown.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue (%ld)"
+          }
+        }
+      }
+    },
+    "trust.insights.warning.key.export.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporting your private key grants full access to all your passwords and encrypted data."
+          }
+        }
+      }
+    },
+    "trust.insights.warning.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Is someone asking you to do this?"
+          }
+        }
+      }
+    },
+    "trust.insights.warning.transfer.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transferring your account grants another device full access to all your passwords and encrypted data. Only continue if you are setting up your own personal device."
+          }
+        }
+      }
+    },
     "update.available.action.title" : {
       "extractionState" : "manual",
       "localizations" : {

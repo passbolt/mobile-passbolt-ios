@@ -58,6 +58,7 @@ extension FeaturesRegistry {
     self.useLiveNavigationToAccountDetails()
     self.useLiveNavigationToManageAccounts()
     self.useLiveNavigationToExtensionSetup()
+    self.useLiveNavigationToCoachingWarning()
     self.useLiveNavigationToExtensionSetupSheet()
 
     // MARK: - Home

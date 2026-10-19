@@ -161,11 +161,28 @@ internal class UITestCase: XCTestCase {
 
 internal struct AppLauncher {
 
+  /// Outcome of the Trust Insights coaching evaluation simulated by the application.
+  internal enum TrustInsightsOutcome: String {
+
+    case high
+    case medium
+    case unknown
+    case unavailable
+  }
+
   private(set) fileprivate var accounts: Array<MockAccount> = .init()
+  private var trustInsightsOutcome: TrustInsightsOutcome?
 
   @discardableResult
   mutating internal func with(account: MockAccount) -> Self {
     self.accounts.append(account)
+    return self
+  }
+
+  /// Works only in the simulator with the Debug configuration, where the application simulates Trust Insights.
+  @discardableResult
+  mutating internal func with(trustInsightsOutcome: TrustInsightsOutcome) -> Self {
+    self.trustInsightsOutcome = trustInsightsOutcome
     return self
   }
 
@@ -194,6 +211,10 @@ internal struct AppLauncher {
     launchArguments.append("0")
     launchArguments.append("-force-skip-setup")
     launchArguments.append("<true/>")
+    if let trustInsightsOutcome: TrustInsightsOutcome = self.trustInsightsOutcome {
+      launchArguments.append("-TrustInsights.IsLikelyBeingCoachedValue")
+      launchArguments.append(trustInsightsOutcome.rawValue)
+    }
     return launchArguments
   }
 }

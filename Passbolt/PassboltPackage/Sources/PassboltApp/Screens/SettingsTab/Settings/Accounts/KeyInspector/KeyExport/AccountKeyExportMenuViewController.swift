@@ -32,9 +32,11 @@ internal final class AccountKeyExportMenuViewController: ViewController {
 
   private let navigationToOperationAuthorization: NavigationToOperationAuthorization
   private let navigationToExternalActivity: NavigationToExternalActivity
+  private let navigationToCoachingWarning: NavigationToCoachingWarning
   private let navigationToSelf: NavigationToAccountKeyExportMenu
 
   private let accountDetails: AccountDetails
+  private let trustInsights: OSTrustInsights
 
   private let features: Features
 
@@ -45,9 +47,11 @@ internal final class AccountKeyExportMenuViewController: ViewController {
     self.features = features
 
     self.accountDetails = try features.instance()
+    self.trustInsights = features.instance()
 
     self.navigationToOperationAuthorization = try features.instance()
     self.navigationToExternalActivity = try features.instance()
+    self.navigationToCoachingWarning = try features.instance()
     self.navigationToSelf = try features.instance()
   }
 }
@@ -59,7 +63,17 @@ extension AccountKeyExportMenuViewController {
   }
 
   internal func exportPrivateKey() async {
-    await self.navigationToSelf.revertCatching()
+    let coachingEvaluation: OSTrustInsights.Evaluation = self.trustInsights.beginEvaluation(.privateKeyExport)
+    // The menu stays visible with its loading indicator until the evaluation is ready.
+    let proceed: Bool = await self.navigationToCoachingWarning.proceedAfterCoachingCheck(
+      coachingEvaluation,
+      for: .privateKeyExport,
+      afterEvaluation: { [weak self] in
+        await self?.navigationToSelf.revertCatching()
+      }
+    )
+    guard proceed
+    else { return }
     do {
       let features: Features = try self.features.branch(scope: AccountTransferScope.self)
       let accountKeyExport: AccountArmoredKeyExport = try features.instance()

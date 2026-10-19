@@ -51,6 +51,18 @@ final class LocalizedStringTests: XCTestCase {
     XCTAssertEqual(result, "English only")
   }
 
+  func test_localize_returnsFallbackValue_whenCurrentLanguageValueIsTheKey() throws {
+    let fallbackBundle: Bundle = try fixtureBundle("en")
+    let result: String = LocalizedString.localize(
+      key: "test.key.as.value",
+      tableName: .none,
+      bundle: try fixtureBundle("pl"),
+      fallbackBundle: fallbackBundle
+    )
+
+    XCTAssertEqual(result, "Key as value")
+  }
+
   func test_localize_returnsKey_whenKeyIsMissingEverywhere() throws {
     let fallbackBundle: Bundle = try fixtureBundle("en")
     let result: String = LocalizedString.localize(

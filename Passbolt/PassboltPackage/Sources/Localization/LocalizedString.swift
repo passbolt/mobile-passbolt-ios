@@ -81,6 +81,8 @@ public struct LocalizedString {
 
   /// Looks up the key in the current language and falls back to English when the key is missing there.
   /// The system does not fall back per key - it returns the key itself when a translation is missing.
+  /// A value equal to the key is treated as missing too - an untranslated string with format specifiers
+  /// resolves to its key in other languages instead of being reported as missing.
   public static func localize(
     key: Key,
     tableName: String?,
@@ -109,7 +111,7 @@ public struct LocalizedString {
       comment: ""
     )
 
-    guard localized == missingMarker
+    guard localized == missingMarker || localized == key.rawValue
     else { return localized }
 
     guard let fallbackBundle: Bundle = fallbackBundle()

@@ -209,7 +209,7 @@ internal final class SplashScreenViewController: ViewController {
     case .deprecationNotice(let deprecation):
       return .init(
         title: deprecation.title,
-        icon: .startupWarning,
+        icon: .warningMark,
         paragraphs: deprecation.messages,
         actions: [
           .init(

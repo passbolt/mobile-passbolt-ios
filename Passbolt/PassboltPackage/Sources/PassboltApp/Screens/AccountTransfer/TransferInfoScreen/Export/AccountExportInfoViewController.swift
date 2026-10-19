@@ -22,6 +22,7 @@
 //
 
 import Display
+import OSFeatures
 
 internal final class AccountExportInfoViewController: ViewController {
 
@@ -31,11 +32,21 @@ internal final class AccountExportInfoViewController: ViewController {
 
   internal nonisolated let viewState: ViewStateSource<ViewState> = .init(initial: .init())
   private let navigationToAccountExportAuthorization: NavigationToAccountExportAuthorization
+  private let navigationToCoachingWarning: NavigationToCoachingWarning
   private let navigationToSelf: NavigationToAccountExportInfo
+  private let trustInsights: OSTrustInsights
+  /// Started when the screen is ready to start the transfer, ahead of the coached moment.
+  /// Replaced after every check, when the user is back on this screen, so a retry is evaluated again.
+  private var coachingEvaluation: OSTrustInsights.Evaluation
 
   internal init(context: Void, features: Features) throws {
     self.navigationToAccountExportAuthorization = try features.instance()
+    self.navigationToCoachingWarning = try features.instance()
     self.navigationToSelf = try features.instance()
+
+    let trustInsights: OSTrustInsights = features.instance()
+    self.trustInsights = trustInsights
+    self.coachingEvaluation = trustInsights.beginEvaluation(.accountTransfer)
   }
 
   internal func back() async {
@@ -45,6 +56,13 @@ internal final class AccountExportInfoViewController: ViewController {
   }
 
   internal func start() async {
+    let proceed: Bool = await self.navigationToCoachingWarning.proceedAfterCoachingCheck(
+      self.coachingEvaluation,
+      for: .accountTransfer
+    )
+    self.coachingEvaluation = self.trustInsights.beginEvaluation(.accountTransfer)
+    guard proceed
+    else { return }
     await consumingErrors {
       try await self.navigationToAccountExportAuthorization.perform()
     }

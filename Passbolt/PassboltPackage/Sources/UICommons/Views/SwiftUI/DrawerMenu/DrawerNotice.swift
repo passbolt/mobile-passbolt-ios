@@ -132,7 +132,7 @@ internal struct DrawerNotice_Previews: PreviewProvider {
   internal static var previews: some View {
     DrawerNotice(
       title: .raw("Outdated iOS version"),
-      icon: .startupWarning,
+      icon: .warningMark,
       paragraphs: [
         .raw(
           "Your device runs an iOS version that no longer receives updates. Passbolt support for this version is scheduled to be phased out."

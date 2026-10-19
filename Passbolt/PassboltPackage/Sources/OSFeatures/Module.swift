@@ -34,6 +34,7 @@ extension FeaturesRegistry {
     self.useOSFiles()
     self.useOSCamera()
     self.useOSBiometry()
+    self.useOSTrustInsights()
     self.useOSExtensions()
     self.useOSApplicationRating()
     self.useOSPasteboard()
