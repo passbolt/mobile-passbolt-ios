@@ -3748,109 +3748,13 @@
         }
       }
     },
-    "account.selection.remove.alert.message" : {
+    "account.selection.remove.alert.message.username" : {
       "extractionState" : "manual",
       "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tímto odeberete váš účet z tohoto zařízení. Vaše hesla nebudou smazána."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dadurch wird Ihr Konto von diesem Gerät entfernt. Ihre Passwörter werden nicht gelöscht."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This will remove your account from this device. Your passwords will not be deleted."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esto eliminará su cuenta de este dispositivo. Sus contraseñas no se eliminarán."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cela supprimera votre compte de cet appareil. Vos mots de passe ne seront pas supprimés."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questo rimuoverà il tuo account da questo dispositivo. Le tue password non verranno eliminate."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "これにより、このデバイスからアカウントが削除されます。パスワードは削除されません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 기기에서 계정을 제거합니다. 비밀번호는 삭제되지 않습니다."
-          }
-        },
-        "lt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tai pašalins jūsų paskyrą iš šio įrenginio. Jūsų slaptažodžiai nebus ištrinti."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dit verwijdert je account van dit apparaat. Je wachtwoorden worden niet verwijderd."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "To działanie usunie Twoje konto z tego urządzenia. Twoje hasła nie zostaną usunięte."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Isso irá remover sua conta deste dispositivo. As suas senhas não serão apagadas."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Acest lucru va elimina contul dvs. de pe acest dispozitiv. Parolele dvs. nu vor fi șterse."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Это удалит ваш аккаунт с этого устройства. Ваши пароли не будут удалены."
-          }
-        },
-        "sl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "To bo odstranilo vaš račun s te naprave. Vaša gesla ne bodo izbrisana."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Detta tar bort ditt konto från den här enheten. Dina lösenord kommer inte att raderas."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Це видалить ваш обліковий запис із цього пристрою. Ваші паролі не буде видалено."
+            "value" : "This will remove the account %@ from this device. Your passwords will not be deleted."
           }
         }
       }

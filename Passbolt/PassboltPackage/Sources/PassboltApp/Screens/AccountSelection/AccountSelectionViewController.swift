@@ -134,11 +134,18 @@ internal final class AccountSelectionViewController: ViewController {
   }
 
   @Sendable internal func removeAccount(_ account: Account) async {
+    let username: String =
+      accounts.storedAccounts()
+      .first(where: { (storedAccount: AccountWithProfile) -> Bool in storedAccount.account == account })?
+      .username ?? ""
     self.viewState.update(
       \.alert,
       to: .init(
         title: "account.selection.remove.alert.title",
-        message: "account.selection.remove.alert.message",
+        message: .localized(
+          key: "account.selection.remove.alert.message.username",
+          arguments: [username]
+        ),
         actions: [
           .cancel(id: .init(), title: .localized(key: .cancel)),
           .destructive(
