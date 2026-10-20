@@ -34,7 +34,7 @@ extension Array where Element == ResourceListItemDSV {
         parentFolderID: .none,
         name: "test",
         username: "test",
-        url: "test",
+        uris: ["test"],
         icon: .none
       )
     ]
@@ -49,7 +49,7 @@ extension Array where Element == ResourceListItemDSV {
         parentFolderID: .none,
         name: "test",
         username: "test",
-        url: "test",
+        uris: ["test"],
         icon: .none
       ),
       .init(
@@ -59,7 +59,7 @@ extension Array where Element == ResourceListItemDSV {
         parentFolderID: .none,
         name: "testAlt",
         username: "testAlt",
-        url: "testAlt",
+        uris: ["testAlt"],
         icon: .none
       ),
     ]

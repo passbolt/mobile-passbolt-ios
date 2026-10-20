@@ -87,6 +87,14 @@ final class SessionDataRefreshTests: FeaturesTestCase {
       \Session.execute,
       with: { .init(operation: $0) }
     )
+    patch(
+      \ResourcesListFetchDatabaseOperation.execute,
+      with: always([])
+    )
+    patch(
+      \OSCredentialIdentityStore.replaceIdentities,
+      with: always(Void())
+    )
   }
 
   func test_sessionDataRefresh_shouldNotFetchMetadataKeys_ifFeatureIsDisabled() async throws {

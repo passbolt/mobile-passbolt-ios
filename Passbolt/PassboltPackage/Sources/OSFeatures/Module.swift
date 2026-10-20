@@ -36,6 +36,7 @@ extension FeaturesRegistry {
     self.useOSBiometry()
     self.useOSTrustInsights()
     self.useOSExtensions()
+    self.useOSCredentialIdentityStore()
     self.useOSApplicationRating()
     self.useOSPasteboard()
     self.useOSRandomness()

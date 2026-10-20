@@ -35,6 +35,7 @@ public enum FolderContentRowData: DynamicListItem {
   case divider(id: String)
   case folder(ResourceFolderListItemDSV)
   case resource(ResourceListItemDSV, Section)
+  case otpResource(ResourceListItemDSV, Section)
   case loadingIndicator
   case emptyState
 
@@ -50,6 +51,8 @@ public enum FolderContentRowData: DynamicListItem {
       return "folder_\(folder.id.rawValue.rawValue.uuidString)"
     case .resource(let resource, let section):
       return "resource_\(resource.id.rawValue.rawValue.uuidString)_\(section.rawValue)"
+    case .otpResource(let resource, let section):
+      return "otp_resource_\(resource.id.rawValue.rawValue.uuidString)_\(section.rawValue)"
     case .loadingIndicator:
       return "loading"
     case .emptyState:
@@ -59,7 +62,7 @@ public enum FolderContentRowData: DynamicListItem {
 
   public var estimatedHeight: CGFloat {
     switch self {
-    case .addResource, .folder, .resource:
+    case .addResource, .folder, .resource, .otpResource:
       return 64
     case .sectionHeader:
       return 24
@@ -88,6 +91,8 @@ public enum FolderContentRowData: DynamicListItem {
       return "folder_contents_folder_\(folder.name)"
     case .resource(let resource, _):
       return "folder_contents_resource_\(resource.name)"
+    case .otpResource(let resource, _):
+      return "folder_contents_otp_resource_\(resource.name)"
     }
   }
 }
@@ -135,6 +140,7 @@ public struct ResourceFolderContentView: View {
   private let folderTapAction: @Sendable (ResourceFolder.ID) async throws -> Void
   private let resourceTapAction: @Sendable (Resource.ID) async throws -> Void
   private let resourceMenuAction: (@Sendable (Resource.ID) async throws -> Void)?
+  private let showsOneTimeCodes: Bool
 
   public init(
     folderName: DisplayableString,
@@ -153,7 +159,8 @@ public struct ResourceFolderContentView: View {
     createAction: (@Sendable () async throws -> Void)?,
     folderTapAction: @Sendable @escaping (ResourceFolder.ID) async throws -> Void,
     resourceTapAction: @Sendable @escaping (Resource.ID) async throws -> Void,
-    resourceMenuAction: (@Sendable (Resource.ID) async throws -> Void)?
+    resourceMenuAction: (@Sendable (Resource.ID) async throws -> Void)?,
+    showsOneTimeCodes: Bool = false  // lists resources as one-time codes to fill
   ) {
     self.folderName = folderName
     self.isSearchResult = isSearchResult
@@ -185,6 +192,7 @@ public struct ResourceFolderContentView: View {
     self.folderTapAction = folderTapAction
     self.resourceTapAction = resourceTapAction
     self.resourceMenuAction = resourceMenuAction
+    self.showsOneTimeCodes = showsOneTimeCodes
   }
 
   public var body: some View {
@@ -223,7 +231,7 @@ public struct ResourceFolderContentView: View {
           )
         )
         for resource in suggestedResources {
-          rows.append(.resource(resource, .suggested))
+          rows.append(self.row(for: resource, in: .suggested))
         }
       }
 
@@ -249,7 +257,7 @@ public struct ResourceFolderContentView: View {
           rows.append(.folder(folder))
         }
         for resource in self.directResources {
-          rows.append(.resource(resource, .direct))
+          rows.append(self.row(for: resource, in: .direct))
         }
       }
 
@@ -271,7 +279,7 @@ public struct ResourceFolderContentView: View {
           rows.append(.folder(folder))
         }
         for resource in self.nestedResources {
-          rows.append(.resource(resource, .nested))
+          rows.append(self.row(for: resource, in: .nested))
         }
       }
     }
@@ -286,7 +294,7 @@ public struct ResourceFolderContentView: View {
         )
       )
       for resource in suggestedResources {
-        rows.append(.resource(resource, .suggested))
+        rows.append(self.row(for: resource, in: .suggested))
       }
 
       rows.append(
@@ -299,7 +307,7 @@ public struct ResourceFolderContentView: View {
         rows.append(.folder(folder))
       }
       for resource in self.directResources {
-        rows.append(.resource(resource, .direct))
+        rows.append(self.row(for: resource, in: .direct))
       }
     }
     else {
@@ -308,7 +316,7 @@ public struct ResourceFolderContentView: View {
         rows.append(.folder(folder))
       }
       for resource in self.directResources {
-        rows.append(.resource(resource, .direct))
+        rows.append(self.row(for: resource, in: .direct))
       }
     }
 
@@ -317,6 +325,18 @@ public struct ResourceFolderContentView: View {
     }
 
     return rows
+  }
+
+  private func row(
+    for resource: ResourceListItemDSV,
+    in section: FolderContentRowData.Section
+  ) -> FolderContentRowData {
+    if self.showsOneTimeCodes {
+      return .otpResource(resource, section)
+    }
+    else {
+      return .resource(resource, section)
+    }
   }
 
   @ViewBuilder
@@ -382,6 +402,15 @@ public struct ResourceFolderContentView: View {
               .frame(width: 44)
               .padding(8)
           }
+        }
+      )
+      .frame(height: row.estimatedHeight)
+
+    case .otpResource(let resource, _):
+      ResourceListOTPItemView(
+        resource: resource,
+        selectAction: {
+          try await self.resourceTapAction(resource.id)
         }
       )
       .frame(height: row.estimatedHeight)

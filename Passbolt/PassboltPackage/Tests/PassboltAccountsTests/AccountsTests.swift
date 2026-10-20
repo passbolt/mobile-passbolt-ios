@@ -45,6 +45,14 @@ final class AccountsStoreTests: LoadableFeatureTestCase<Accounts>, @unchecked Se
       \UUIDGenerator.uuid,
       with: always(UUID.test.uuidString)
     )
+    patch(
+      \OSCredentialIdentityStore.removeAllIdentities,
+      with: always(Void())
+    )
+    patch(
+      \AccountsListStorage.loadLastUsedAccount,
+      with: always(.none)
+    )
   }
 
   func test_storedAccounts_returnsAccountsFromAccountsDataStore() async throws {
@@ -214,6 +222,71 @@ final class AccountsStoreTests: LoadableFeatureTestCase<Accounts>, @unchecked Se
     _ = try? await accounts.removeAccount(Account.mock_ada)
 
     XCTAssertEqual(result.value, Account.mock_ada.localID)
+  }
+
+  func test_removeAccount_removesIdentities_whenRemovedAccountWasLastUsed() async throws {
+    let removed: UnsafeSendable<Bool> = .init(false)
+    self.prepareIdentitiesRemoval(lastUsed: .mock_ada, remaining: [.mock_frances], removed: removed)
+
+    let accounts: Accounts = try testedInstance()
+    _ = try? await accounts.removeAccount(Account.mock_ada)
+
+    XCTAssertEqual(removed.value, true)
+  }
+
+  func test_removeAccount_keepsIdentities_whenOtherRemainingAccountWasLastUsed() async throws {
+    let removed: UnsafeSendable<Bool> = .init(false)
+    self.prepareIdentitiesRemoval(lastUsed: .mock_frances, remaining: [.mock_frances], removed: removed)
+
+    let accounts: Accounts = try testedInstance()
+    _ = try? await accounts.removeAccount(Account.mock_ada)
+
+    XCTAssertEqual(removed.value, false)
+  }
+
+  func test_removeAccount_removesIdentities_whenNoAccountRemains() async throws {
+    let removed: UnsafeSendable<Bool> = .init(false)
+    self.prepareIdentitiesRemoval(lastUsed: .mock_frances, remaining: [], removed: removed)
+
+    let accounts: Accounts = try testedInstance()
+    _ = try? await accounts.removeAccount(Account.mock_ada)
+
+    XCTAssertEqual(removed.value, true)
+  }
+
+  func test_removeAccount_removesIdentities_whenLastUsedAccountIsUnknown() async throws {
+    let removed: UnsafeSendable<Bool> = .init(false)
+    self.prepareIdentitiesRemoval(lastUsed: .none, remaining: [.mock_frances], removed: removed)
+
+    let accounts: Accounts = try testedInstance()
+    _ = try? await accounts.removeAccount(Account.mock_ada)
+
+    XCTAssertEqual(removed.value, true)
+  }
+
+  private func prepareIdentitiesRemoval(
+    lastUsed: Account?,
+    remaining: Array<Account>,
+    removed: UnsafeSendable<Bool>
+  ) {
+    patch(
+      \AccountsListStorage.loadLastUsedAccount,
+      with: always(lastUsed)
+    )
+    patch(
+      \AccountsListStorage.loadAccounts,
+      with: always(remaining)
+    )
+    patch(
+      \AccountsListStorage.deleteAccount,
+      with: always(Void())
+    )
+    patch(
+      \OSCredentialIdentityStore.removeAllIdentities,
+      with: {
+        removed.value = true
+      }
+    )
   }
 }
 

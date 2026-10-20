@@ -32,15 +32,44 @@ public struct OTPValueView: View {
     case loader
   }
 
+  /// Estimated validity of a covered TOTP value, its code is not known without the secret.
+  public struct CoveredCountdown: Equatable, Sendable {
+
+    public var timeLeft: Seconds
+    public var period: Seconds
+
+    public init(
+      timeLeft: Seconds,
+      period: Seconds
+    ) {
+      self.timeLeft = timeLeft
+      self.period = period
+    }
+
+    /// Countdown of a TOTP with given period at given date.
+    public init(
+      at date: Date,
+      period: Seconds
+    ) {
+      let rawPeriod: Int64 = max(period.rawValue, 1)
+      let rawTimestamp: Int64 = Int64(date.timeIntervalSince1970)
+      self.timeLeft = .init(rawValue: rawPeriod - rawTimestamp % rawPeriod)
+      self.period = .init(rawValue: rawPeriod)
+    }
+  }
+
   private let value: OTPValue?
   private let accessory: Accessory
+  private let coveredCountdown: CoveredCountdown?
 
   public init(
     value: OTPValue?,  // none is covered value
-    accessory: Accessory
+    accessory: Accessory,
+    coveredCountdown: CoveredCountdown? = .none  // used only for covered value
   ) {
     self.value = value
     self.accessory = accessory
+    self.coveredCountdown = coveredCountdown
   }
 
   public var body: some View {
@@ -137,6 +166,13 @@ public struct OTPValueView: View {
             )
           )
 
+        if let coveredCountdown: CoveredCountdown = self.coveredCountdown {
+          CountdownCircleView(
+            current: coveredCountdown.timeLeft.rawValue,
+            max: coveredCountdown.period.rawValue
+          )
+        }
+
         switch self.accessory {
         case .contextual:
           EmptyView()
@@ -160,6 +196,14 @@ public struct OTPValueView: View {
       .frame(
         maxWidth: .infinity,
         alignment: .leading
+      )
+      // none keeps the inherited colour
+      .foregroundColor(
+        self.coveredCountdown.map { (countdown: CoveredCountdown) -> Color in
+          countdown.timeLeft > 5
+            ? Color.passboltPrimaryText
+            : Color.passboltSecondaryRed
+        }
       )
     }
   }
@@ -221,6 +265,26 @@ internal struct OTPValueView_Previews: PreviewProvider {
       OTPValueView(
         value: .none,
         accessory: .contextual
+      )
+
+      // Covered with countdown.
+      OTPValueView(
+        value: .none,
+        accessory: .contextual,
+        coveredCountdown: .init(
+          timeLeft: 20,
+          period: 30
+        )
+      )
+
+      // Covered with countdown, <= 5s switches to the warning colour.
+      OTPValueView(
+        value: .none,
+        accessory: .contextual,
+        coveredCountdown: .init(
+          timeLeft: 4,
+          period: 30
+        )
       )
     }
     .padding(8)

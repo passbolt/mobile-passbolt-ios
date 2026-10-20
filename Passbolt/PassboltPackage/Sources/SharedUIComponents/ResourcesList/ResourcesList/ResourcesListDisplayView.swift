@@ -47,7 +47,8 @@ public struct ResourcesListDisplayView: ControlledView {
         loadMoreAction: self.controller.loadMore,
         createAction: self.controller.createResource,
         resourceTapAction: self.controller.selectResource,
-        resourceMenuAction: self.controller.showResourceMenuCallback
+        resourceMenuAction: self.controller.showResourceMenuCallback,
+        showsOneTimeCodes: self.controller.showsOneTimeCodes
       )
       .homeListRefreshState(source: self.controller.refreshSource)
     }

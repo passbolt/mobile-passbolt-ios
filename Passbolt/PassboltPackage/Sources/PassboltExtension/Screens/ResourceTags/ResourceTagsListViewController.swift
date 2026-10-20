@@ -134,6 +134,8 @@ extension ResourcesListViewController.Callbacks {
     let autofillContext: AutofillExtensionContext = features.instance()
     let requestedServiceIdentifiers: Array<AutofillExtensionContext.ServiceIdentifier> =
       autofillContext.requestedServiceIdentifiers()
+    let requestedCredentialKind: AutofillExtensionContext.CredentialKind =
+      autofillContext.requestedCredentialKind()
 
     @Sendable @MainActor func selectResource(
       _ resourceID: Resource.ID
@@ -146,19 +148,7 @@ extension ResourcesListViewController.Callbacks {
       try await resourceController.fetchSecretIfNeeded(force: true)
       let resource: Resource = try await resourceController.state.value
 
-      guard let password: String = resource.firstPasswordString
-      else {
-        throw
-          ResourceSecretInvalid
-          .error("Missing resource password in secret.")
-      }
-      autofillContext
-        .completeWithCredential(
-          AutofillExtensionContext.Credential(
-            user: resource.meta.username.stringValue ?? "",
-            password: password
-          )
-        )
+      try autofillContext.complete(with: resource, using: features)
     }
 
     return
@@ -179,9 +169,14 @@ extension ResourcesListViewController.Callbacks {
         createResource: {
           let resourceEditPreparation: ResourceEditPreparation = try await features.instance()
           let metadataSettingsService: MetadataSettingsService = try await features.instance()
+          let typesSettings: MetadataTypesSettings = metadataSettingsService.typesSettings()
+          let resourceTypeSlug: ResourceSpecification.Slug =
+            requestedCredentialKind == .oneTimeCode
+            ? typesSettings.defaultTOTPResourceTypeSlug
+            : typesSettings.defaultResourceTypeSlug
 
           let editingContext: ResourceEditingContext = try await resourceEditPreparation.prepareNew(
-            metadataSettingsService.typesSettings().defaultResourceTypeSlug,
+            resourceTypeSlug,
             .none,
             requestedServiceIdentifiers.first.map { URLString(rawValue: $0.rawValue) }
           )
@@ -204,7 +199,8 @@ extension ResourcesListViewController.Callbacks {
             )
         },
         selectResource: selectResource(_:),
-        backAction: allowBack ? { @Sendable in } : .none
+        backAction: allowBack ? { @Sendable in } : .none,
+        oneTimeCodeMode: requestedCredentialKind == .oneTimeCode
       )
   }
 }

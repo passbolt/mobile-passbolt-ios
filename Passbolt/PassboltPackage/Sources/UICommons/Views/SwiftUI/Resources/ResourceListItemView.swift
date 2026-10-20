@@ -60,35 +60,10 @@ public struct ResourceListItemView<AccessoryView>: View where AccessoryView: Vie
   public var body: some View {
     ListRowView(
       leftAccessory: {
-        ZStack(alignment: .bottomTrailing) {
-          ResourceIconView(
-            resourceIcon: self.icon,
-            resourceTypeSlug: self.resourceTypeSlug
-          )
-          .frame(
-            width: 40,
-            height: 40,
-            alignment: .center
-          )
-          if isExpired == true {
-            Image(named: .exclamationMark)
-              .resizable()
-              .frame(
-                width: 12,
-                height: 12
-              )
-              .alignmentGuide(.trailing) { dim in
-                dim[HorizontalAlignment.center] + 2
-              }
-              .alignmentGuide(.bottom) { dim in
-                dim[VerticalAlignment.center] + 2
-              }
-          }
-        }
-        .frame(
-          width: 40,
-          height: 40,
-          alignment: .center
+        ResourceListIconView(
+          icon: self.icon,
+          resourceTypeSlug: self.resourceTypeSlug,
+          isExpired: self.isExpired
         )
       },
       contentAction: self.contentAction,

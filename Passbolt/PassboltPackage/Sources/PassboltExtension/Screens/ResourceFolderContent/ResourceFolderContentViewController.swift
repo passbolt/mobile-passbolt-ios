@@ -62,6 +62,7 @@ internal final class ResourceFolderContentViewController: ViewController {
     let requestedServiceIdentifiers: Array<AutofillExtensionContext.ServiceIdentifier> = self.autofillContext
       .requestedServiceIdentifiers()
     self.requestedServiceIdentifiers = requestedServiceIdentifiers
+    let oneTimeCodeMode: Bool = self.autofillContext.requestedCredentialKind() == .oneTimeCode
 
     let folderName: DisplayableString =
       context.folderDetails.map { .raw($0.name) }
@@ -101,7 +102,8 @@ internal final class ResourceFolderContentViewController: ViewController {
               text: text,
               folderID: context.folderDetails?.id,
               flattenContent: !text.isEmpty,
-              permissions: []
+              permissions: [],
+              otpOnly: oneTimeCodeMode
             )
           }
         )
@@ -115,7 +117,8 @@ internal final class ResourceFolderContentViewController: ViewController {
           : .none,
         selectFolder: { [weak self] in try await self?.selectFolder($0) },
         selectResource: { [weak self] in try await self?.selectResource($0) },
-        openResourceMenu: .none
+        openResourceMenu: .none,
+        showsOneTimeCodes: oneTimeCodeMode
       )
     )
   }
@@ -143,9 +146,14 @@ extension ResourceFolderContentViewController {
   internal final func createResource() async throws {
     let resourceEditPreparation: ResourceEditPreparation = try self.features.instance()
     let metadataSettingsService: MetadataSettingsService = try self.features.instance()
+    let typesSettings: MetadataTypesSettings = metadataSettingsService.typesSettings()
+    let resourceTypeSlug: ResourceSpecification.Slug =
+      self.autofillContext.requestedCredentialKind() == .oneTimeCode
+      ? typesSettings.defaultTOTPResourceTypeSlug
+      : typesSettings.defaultResourceTypeSlug
 
     let editingContext: ResourceEditingContext = try await resourceEditPreparation.prepareNew(
-      metadataSettingsService.typesSettings().defaultResourceTypeSlug,
+      resourceTypeSlug,
       self.context.folderDetails?.id,
       requestedServiceIdentifiers.first.map { URLString(rawValue: $0.rawValue) }
     )
@@ -153,20 +161,9 @@ extension ResourceFolderContentViewController {
     try await navigationToCreateResource.perform(
       context: .init(
         editingContext: editingContext,
-        success: { [autofillContext] resource in
-          if let password: String = resource.firstPasswordString {
-            await autofillContext
-              .completeWithCredential(
-                AutofillExtensionContext.Credential(
-                  user: resource.meta.username.stringValue ?? "",
-                  password: password
-                )
-              )
-          }
-          else {
-            ResourceSecretInvalid
-              .error("Missing resource password in secret.")
-              .consume()
+        success: { [autofillContext, features] resource in
+          await consumingErrors {
+            try await autofillContext.complete(with: resource, using: features)
           }
         }
       )
@@ -184,19 +181,7 @@ extension ResourceFolderContentViewController {
     try await resourceController.fetchSecretIfNeeded(force: true)
     let resource: Resource = try await resourceController.state.value
 
-    guard let password: String = resource.firstPasswordString
-    else {
-      throw
-        ResourceSecretInvalid
-        .error("Missing resource password in secret.")
-    }
-    self.autofillContext
-      .completeWithCredential(
-        AutofillExtensionContext.Credential(
-          user: resource.meta.username.stringValue ?? "",
-          password: password
-        )
-      )
+    try self.autofillContext.complete(with: resource, using: features)
   }
 
   internal final func selectFolder(

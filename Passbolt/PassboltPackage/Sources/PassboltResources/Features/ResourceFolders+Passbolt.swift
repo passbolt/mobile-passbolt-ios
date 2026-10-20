@@ -78,6 +78,9 @@ extension ResourceFolders {
           .init(
             sorting: .nameAlphabetically,
             text: filter.text,
+            includedTypeSlugs: filter.otpOnly
+              ? ResourceSpecification.Slug.allTOTPTypes
+              : [],
             excludedTypeSlugs: isInExtensionContext
               ? [
                 .v5PinCode,

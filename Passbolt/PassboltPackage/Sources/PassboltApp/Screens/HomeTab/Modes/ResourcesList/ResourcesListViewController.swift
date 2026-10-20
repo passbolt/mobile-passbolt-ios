@@ -126,7 +126,7 @@ extension ResourcesListViewController {
             parentFolderID: nil,
             name: "Password",
             username: "ada@passbolt.com",
-            url: "https://example.com",
+            uris: ["https://example.com"],
             icon: .none
           ),
           ResourceListItemDSV(
@@ -136,7 +136,7 @@ extension ResourcesListViewController {
             parentFolderID: nil,
             name: "Communicator",
             username: "ada@passbolt.com",
-            url: "https://im.passbolt.com",
+            uris: ["https://im.passbolt.com"],
             icon: .init(type: .none, value: "20", backgroundColor: "#FFAABB")
           ),
           ResourceListItemDSV(
@@ -146,7 +146,7 @@ extension ResourcesListViewController {
             parentFolderID: nil,
             name: "Settings",
             username: .none,
-            url: nil,
+            uris: [],
             isExpired: true,
             icon: .init(type: .none, value: "40", backgroundColor: "#BBAADD")
           ),
@@ -157,7 +157,7 @@ extension ResourcesListViewController {
             parentFolderID: nil,
             name: "Custom fields",
             username: .none,
-            url: nil,
+            uris: [],
             isExpired: false,
             icon: .none
           ),
@@ -168,7 +168,7 @@ extension ResourcesListViewController {
             parentFolderID: nil,
             name: "Note",
             username: .none,
-            url: nil,
+            uris: [],
             isExpired: false,
             icon: .none
           ),
@@ -179,7 +179,7 @@ extension ResourcesListViewController {
             parentFolderID: nil,
             name: "Custom fields",
             username: .none,
-            url: nil,
+            uris: [],
             isExpired: false,
             icon: .none
           ),

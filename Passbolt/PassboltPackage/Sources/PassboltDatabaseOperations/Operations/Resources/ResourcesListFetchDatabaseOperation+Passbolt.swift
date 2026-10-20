@@ -591,6 +591,8 @@ extension ResourcesListFetchDatabaseOperation {
           backgroundColor: dataRow.iconBackgroundColor
         )
 
+        let uris: Array<String> = dataRow.uris?.components(separatedBy: uriDelimiter) ?? .init()
+
         return ResourceListItemDSV(
           id: id,
           type: .init(
@@ -601,7 +603,7 @@ extension ResourcesListFetchDatabaseOperation {
           parentFolderID: dataRow.parentFolderID.flatMap(ResourceFolder.ID.init(rawValue:)),
           name: name,
           username: dataRow.username,
-          url: dataRow.uris?.components(separatedBy: uriDelimiter).first,
+          uris: uris,
           isExpired: isExpired ?? false,
           icon: resourceIcon
         )

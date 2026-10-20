@@ -31,7 +31,7 @@ public struct ResourceListItemDSV {
   public var parentFolderID: ResourceFolder.ID?
   public var name: String
   public var username: String?
-  public var url: String?
+  public var uris: Array<String>
   public var isExpired: Bool
   public var icon: ResourceIcon
 
@@ -42,7 +42,7 @@ public struct ResourceListItemDSV {
     parentFolderID: ResourceFolder.ID?,
     name: String,
     username: String?,
-    url: String?,
+    uris: Array<String>,
     isExpired: Bool? = false,
     icon: ResourceIcon
   ) {
@@ -52,9 +52,17 @@ public struct ResourceListItemDSV {
     self.parentFolderID = parentFolderID
     self.name = name
     self.username = username
-    self.url = url
+    self.uris = uris
     self.isExpired = isExpired ?? false
     self.icon = icon
+  }
+}
+
+extension ResourceListItemDSV {
+
+  /// Main URI of the resource.
+  public var url: String? {
+    self.uris.first
   }
 }
 

@@ -30,6 +30,8 @@ public struct ResourceFoldersFilter {
   public var folderID: ResourceFolder.ID?  // none means root
   public var flattenContent: Bool
   public var permissions: OrderedSet<Permission>
+  /// Limits resources to TOTP resource types, folders are not affected.
+  public var otpOnly: Bool
   public var limit: Int?
   public var offset: Int
 
@@ -39,6 +41,7 @@ public struct ResourceFoldersFilter {
     folderID: ResourceFolder.ID?,
     flattenContent: Bool,
     permissions: OrderedSet<Permission>,
+    otpOnly: Bool = false,
     limit: Int? = .none,
     offset: Int = 0
   ) {
@@ -47,6 +50,7 @@ public struct ResourceFoldersFilter {
     self.folderID = folderID
     self.flattenContent = flattenContent
     self.permissions = permissions
+    self.otpOnly = otpOnly
     self.limit = limit
     self.offset = offset
   }

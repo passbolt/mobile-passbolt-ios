@@ -32,6 +32,7 @@ public final class ResourcesListDisplayController: ViewController {
 
   public nonisolated let viewState: ViewStateSource<ViewState>
   public nonisolated let refreshSource: AnyUpdatable<Double?>
+  internal let showsOneTimeCodes: Bool
 
   private let sessionData: SessionData
   private let resources: ResourcesController
@@ -51,6 +52,7 @@ public final class ResourcesListDisplayController: ViewController {
     self.sessionData = try features.instance()
     self.resources = try features.instance()
     self.refreshSource = self.sessionData.refreshProgress
+    self.showsOneTimeCodes = context.showsOneTimeCodes
 
     let pageSize = context.pageSize
 
@@ -107,6 +109,7 @@ extension ResourcesListDisplayController {
     internal var createResource: (() async throws -> Void)?
     internal var selectResource: (Resource.ID) async throws -> Void
     internal var resourceMenuAction: (@Sendable (Resource.ID) async throws -> Void)?
+    internal var showsOneTimeCodes: Bool
     internal var pageSize: Int
 
     public init(
@@ -116,6 +119,7 @@ extension ResourcesListDisplayController {
       createResource: (() async throws -> Void)? = nil,
       selectResource: @escaping (Resource.ID) async throws -> Void,
       resourceMenuAction: (@Sendable (Resource.ID) async throws -> Void)?,
+      showsOneTimeCodes: Bool = false,
       pageSize: Int = 50
     ) {
       self.baseFilter = baseFilter
@@ -124,6 +128,7 @@ extension ResourcesListDisplayController {
       self.createResource = createResource
       self.selectResource = selectResource
       self.resourceMenuAction = resourceMenuAction
+      self.showsOneTimeCodes = showsOneTimeCodes
       self.pageSize = pageSize
     }
   }

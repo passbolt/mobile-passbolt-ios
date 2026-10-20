@@ -52,7 +52,8 @@ internal struct ResourceFolderContentDisplayView: ControlledView {
         createAction: self.controller.createResource,
         folderTapAction: self.controller.selectFolder,
         resourceTapAction: self.controller.selectResource,
-        resourceMenuAction: self.controller.openResourceMenu
+        resourceMenuAction: self.controller.openResourceMenu,
+        showsOneTimeCodes: self.controller.showsOneTimeCodes
       )
     }
   }

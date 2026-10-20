@@ -38,6 +38,7 @@ internal final class ResourceFolderContentDisplayController: ViewController {
   internal var selectFolder: @Sendable (ResourceFolder.ID) async throws -> Void
   internal var selectResource: @Sendable (Resource.ID) async throws -> Void
   internal var openResourceMenu: (@Sendable (Resource.ID) async throws -> Void)?
+  internal let showsOneTimeCodes: Bool
 
   private let sessionData: SessionData
   private let resourceFolders: ResourceFolders
@@ -63,6 +64,7 @@ internal final class ResourceFolderContentDisplayController: ViewController {
     self.selectFolder = context.selectFolder
     self.selectResource = context.selectResource
     self.openResourceMenu = context.openResourceMenu
+    self.showsOneTimeCodes = context.showsOneTimeCodes
 
     let pageSize: Int = context.pageSize
 
@@ -155,6 +157,7 @@ extension ResourceFolderContentDisplayController {
     internal var selectFolder: @Sendable (ResourceFolder.ID) async throws -> Void
     internal var selectResource: @Sendable (Resource.ID) async throws -> Void
     internal var openResourceMenu: (@Sendable (Resource.ID) async throws -> Void)?
+    internal var showsOneTimeCodes: Bool
     internal var pageSize: Int
 
     internal init(
@@ -166,6 +169,7 @@ extension ResourceFolderContentDisplayController {
       selectFolder: @Sendable @escaping (ResourceFolder.ID) async throws -> Void,
       selectResource: @Sendable @escaping (Resource.ID) async throws -> Void,
       openResourceMenu: (@Sendable (Resource.ID) async throws -> Void)? = .none,
+      showsOneTimeCodes: Bool = false,
       pageSize: Int = 50
     ) {
       self.folderName = folderName
@@ -176,6 +180,7 @@ extension ResourceFolderContentDisplayController {
       self.selectFolder = selectFolder
       self.selectResource = selectResource
       self.openResourceMenu = openResourceMenu
+      self.showsOneTimeCodes = showsOneTimeCodes
       self.pageSize = pageSize
     }
   }

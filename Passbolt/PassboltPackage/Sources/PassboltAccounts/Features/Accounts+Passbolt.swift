@@ -38,6 +38,7 @@ extension Accounts {
     let session: Session = try features.instance()
     let accountsListStorage: AccountsListStorage = try features.instance()
     let accountProfileStorage: AccountProfileStorage = try features.instance()
+    let credentialIdentityStore: OSCredentialIdentityStore = features.instance()
 
     let updatesSource: Updates = .init()
 
@@ -137,8 +138,15 @@ extension Accounts {
       account: Account
     ) async throws {
       Diagnostics.logger.info("Removing local account data...")
+      let identitiesAccountID: Account.LocalID? = accountsListStorage.loadLastUsedAccount()?.localID
       await session.close(account)
       accountsListStorage.deleteAccount(account.localID)
+      if identitiesAccountID == .none  // owner unknown
+        || identitiesAccountID == account.localID
+        || accountsListStorage.loadAccounts().isEmpty
+      {
+        await credentialIdentityStore.removeAllIdentities()
+      }  // else identities of other account are kept
       updatesSource.update()
       Diagnostics.logger.info("...removing local account data succeeded!")
     }

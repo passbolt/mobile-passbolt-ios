@@ -21,6 +21,7 @@
 // @since         v1.0
 //
 
+import TestExtensions
 import XCTest
 
 @testable import PassboltExtension
@@ -145,5 +146,21 @@ final class AutofillExtensionContextServiceIdentifierTests: XCTestCase {
     XCTAssertFalse(("https://127.0.0.1:444" as Identifier).matches(url: "https://127.0.0.1:443"))
     XCTAssertFalse(("https://www.passbolt.com:444" as Identifier).matches(url: "https://www.passbolt.com:443"))
     XCTAssertFalse(("http://[::1]:8080" as Identifier).matches(url: "http://[::1]:8081"))
+  }
+
+  func test_matchesResource_returnsTrue_whenAnyResourceURIMatches() {
+    let resource: ResourceListItemDSV = .init(
+      id: .mock_1,
+      type: .mock_default,
+      permission: .owner,
+      parentFolderID: .none,
+      name: "Multiple URIs",
+      username: .none,
+      uris: ["https://example.com", "https://accounts.example.org"],
+      icon: .none
+    )
+
+    XCTAssertTrue((["https://accounts.example.org"] as Array<Identifier>).matches(resource))
+    XCTAssertFalse((["https://other.example.net"] as Array<Identifier>).matches(resource))
   }
 }

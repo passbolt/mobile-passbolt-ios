@@ -33,6 +33,7 @@ public enum ResourcesListRowData: DynamicListItem {
   case sectionHeader(title: String)
   case addResource
   case resource(ResourceListItemDSV, Section)
+  case otpResource(ResourceListItemDSV, Section)
   case loadingIndicator
 
   public var id: String {
@@ -43,6 +44,8 @@ public enum ResourcesListRowData: DynamicListItem {
       return "add_resource"
     case .resource(let resource, let section):
       return "resource_\(resource.id.rawValue.rawValue.uuidString)_\(section.rawValue)"
+    case .otpResource(let resource, let section):
+      return "otp_resource_\(resource.id.rawValue.rawValue.uuidString)_\(section.rawValue)"
     case .loadingIndicator:
       return "loading"
     }
@@ -52,7 +55,7 @@ public enum ResourcesListRowData: DynamicListItem {
     switch self {
     case .sectionHeader:
       return 24
-    case .addResource, .resource:
+    case .addResource, .resource, .otpResource:
       return 64
     case .loadingIndicator:
       return 44
@@ -67,6 +70,8 @@ public enum ResourcesListRowData: DynamicListItem {
       return "resources_list_add_resource"
     case .resource(let resource, _):
       return "resources_list_resource_\(resource.name)"
+    case .otpResource(let resource, _):
+      return "resources_list_otp_resource_\(resource.name)"
     case .loadingIndicator:
       return "resources_list_loading_indicator"
     }
@@ -105,6 +110,7 @@ public struct ResourcesListView: View {
   private let createAction: (@Sendable () async throws -> Void)?
   private let resourceTapAction: @Sendable (Resource.ID) async throws -> Void
   private let resourceMenuAction: (@Sendable (Resource.ID) async throws -> Void)?
+  private let showsOneTimeCodes: Bool
 
   public init(
     suggestedResources: Array<ResourceListItemDSV>?,
@@ -117,7 +123,8 @@ public struct ResourcesListView: View {
     loadMoreAction: @escaping @Sendable () async -> Void,
     createAction: (@Sendable () async throws -> Void)?,
     resourceTapAction: @escaping @Sendable (Resource.ID) async throws -> Void,
-    resourceMenuAction: (@Sendable (Resource.ID) async throws -> Void)?
+    resourceMenuAction: (@Sendable (Resource.ID) async throws -> Void)?,
+    showsOneTimeCodes: Bool = false  // lists resources as one-time codes to fill
   ) {
     self.suggestedResources = suggestedResources
     self._resources = resources
@@ -133,6 +140,7 @@ public struct ResourcesListView: View {
     self.createAction = createAction
     self.resourceTapAction = resourceTapAction
     self.resourceMenuAction = resourceMenuAction
+    self.showsOneTimeCodes = showsOneTimeCodes
   }
 
   public var body: some View {
@@ -170,7 +178,7 @@ public struct ResourcesListView: View {
         )
       )
       for resource in suggested {
-        rows.append(.resource(resource, .suggested))
+        rows.append(self.row(for: resource, in: .suggested))
       }
 
       // Add "All" section header if we have both suggested and regular resources
@@ -185,7 +193,7 @@ public struct ResourcesListView: View {
 
     // Add all resources
     for resource in self.resources {
-      rows.append(.resource(resource, .all))
+      rows.append(self.row(for: resource, in: .all))
     }
 
     // Add loading indicator if loading more
@@ -194,6 +202,18 @@ public struct ResourcesListView: View {
     }
 
     return rows
+  }
+
+  private func row(
+    for resource: ResourceListItemDSV,
+    in section: ResourcesListRowData.Section
+  ) -> ResourcesListRowData {
+    if self.showsOneTimeCodes {
+      return .otpResource(resource, section)
+    }
+    else {
+      return .resource(resource, section)
+    }
   }
 
   @ViewBuilder
@@ -246,6 +266,15 @@ public struct ResourcesListView: View {
       )
       .frame(height: row.estimatedHeight)
 
+    case .otpResource(let resource, _):
+      ResourceListOTPItemView(
+        resource: resource,
+        selectAction: {
+          try await self.resourceTapAction(resource.id)
+        }
+      )
+      .frame(height: row.estimatedHeight)
+
     case .loadingIndicator:
       HStack {
         Spacer()
@@ -262,10 +291,10 @@ extension Array where Element == ResourcesListRowData {
 
   fileprivate var hasResources: Bool {
     self.contains { row in
-      if case .resource = row {
+      switch row {
+      case .resource, .otpResource:
         return true
-      }
-      else {
+      case .sectionHeader, .addResource, .loadingIndicator:
         return false
       }
     }

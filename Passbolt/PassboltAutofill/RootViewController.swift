@@ -22,7 +22,9 @@
 //
 
 import class AuthenticationServices.ASCredentialProviderViewController
+import protocol AuthenticationServices.ASCredentialRequest
 import class AuthenticationServices.ASCredentialServiceIdentifier
+import struct AuthenticationServices.ASExtensionError
 import Commons
 import Foundation.NSCoder
 import UIKit
@@ -59,6 +61,45 @@ import UIKit
     else { return }
     applicationExtension
       .requestSuggestions(for: serviceIdentifiers)
+    applicationExtension
+      .prepareCredentialList()
+  }
+
+  @available(iOS 18.0, *)
+  @MainActor override internal func prepareOneTimeCodeCredentialList(
+    for serviceIdentifiers: Array<ASCredentialServiceIdentifier>
+  ) {
+    guard let applicationExtension: ApplicationExtension = self.applicationExtension
+    else { return }
+    applicationExtension
+      .requestSuggestions(for: serviceIdentifiers, credentialKind: .oneTimeCode)
+    applicationExtension
+      .prepareCredentialList()
+  }
+
+  @MainActor override internal func provideCredentialWithoutUserInteraction(
+    for credentialRequest: any ASCredentialRequest
+  ) {
+    // Vault access always requires authorization, the system will call
+    // prepareInterfaceToProvideCredential(for:) with the same request.
+    self.extensionContext
+      .cancelRequest(withError: ASExtensionError(.userInteractionRequired))
+  }
+
+  @MainActor override internal func prepareInterfaceToProvideCredential(
+    for credentialRequest: any ASCredentialRequest
+  ) {
+    guard let applicationExtension: ApplicationExtension = self.applicationExtension
+    else { return }
+    let serviceIdentifier: ASCredentialServiceIdentifier = credentialRequest.credentialIdentity.serviceIdentifier
+    if #available(iOS 18.0, *), credentialRequest.type == .oneTimeCode {
+      applicationExtension
+        .requestSuggestions(for: [serviceIdentifier], credentialKind: .oneTimeCode)
+    }
+    else {
+      applicationExtension
+        .requestSuggestions(for: [serviceIdentifier])
+    }
     applicationExtension
       .prepareCredentialList()
   }

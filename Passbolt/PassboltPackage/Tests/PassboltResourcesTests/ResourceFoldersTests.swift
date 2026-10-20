@@ -237,4 +237,67 @@ final class ResourceFoldersTests: LoadableFeatureTestCase<ResourceFolders>, @unc
       ]
     )
   }
+
+  func test_filteredFolderContent_requestsOnlyTOTPTypes_whenOTPOnly() async throws {
+    let requestedTypes: CriticalState<Set<ResourceSpecification.Slug>?> = .init(.none)
+    patch(
+      \ResourceFoldersListFetchDatabaseOperation.execute,
+      with: always(Array<ResourceFolderListItemDSV>())
+    )
+    patch(
+      \ResourcesListFetchDatabaseOperation.execute,
+      with: { (filter: ResourcesDatabaseFilter) -> Array<ResourceListItemDSV> in
+        requestedTypes.access { (types: inout Set<ResourceSpecification.Slug>?) in
+          types = filter.includedTypeSlugs
+        }
+        return []
+      }
+    )
+
+    let filter: ResourceFoldersFilter = .init(
+      sorting: .nameAlphabetically,
+      text: "",
+      folderID: .mock_1,
+      flattenContent: false,
+      permissions: .init(),
+      otpOnly: true
+    )
+
+    let feature: ResourceFolders = try self.testedInstance()
+
+    _ = try await feature.filteredFolderContent(filter)
+
+    XCTAssertEqual(requestedTypes.get(\.self), ResourceSpecification.Slug.allTOTPTypes)
+  }
+
+  func test_filteredFolderContent_requestsAllTypes_whenNotOTPOnly() async throws {
+    let requestedTypes: CriticalState<Set<ResourceSpecification.Slug>?> = .init(.none)
+    patch(
+      \ResourceFoldersListFetchDatabaseOperation.execute,
+      with: always(Array<ResourceFolderListItemDSV>())
+    )
+    patch(
+      \ResourcesListFetchDatabaseOperation.execute,
+      with: { (filter: ResourcesDatabaseFilter) -> Array<ResourceListItemDSV> in
+        requestedTypes.access { (types: inout Set<ResourceSpecification.Slug>?) in
+          types = filter.includedTypeSlugs
+        }
+        return []
+      }
+    )
+
+    let filter: ResourceFoldersFilter = .init(
+      sorting: .nameAlphabetically,
+      text: "",
+      folderID: .mock_1,
+      flattenContent: false,
+      permissions: .init()
+    )
+
+    let feature: ResourceFolders = try self.testedInstance()
+
+    _ = try await feature.filteredFolderContent(filter)
+
+    XCTAssertEqual(requestedTypes.get(\.self), Set<ResourceSpecification.Slug>())
+  }
 }

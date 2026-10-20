@@ -30,6 +30,7 @@ import SwiftUI
 import class AuthenticationServices.ASCredentialProviderViewController
 import class AuthenticationServices.ASCredentialServiceIdentifier
 import struct AuthenticationServices.ASExtensionError
+import class AuthenticationServices.ASOneTimeCodeCredential
 
 @MainActor
 internal final class ApplicationExtension {
@@ -38,6 +39,7 @@ internal final class ApplicationExtension {
   private let features: Features
   private let requestedServiceIdentifiers:
     CriticalState<[AutofillExtensionContext.ServiceIdentifier]>
+  private let requestedCredentialKind: CriticalState<AutofillExtensionContext.CredentialKind>
   private let rootViewControllerRef: WeakRef<ASCredentialProviderViewController>
   private var isInitialized: Bool = false
 
@@ -46,6 +48,7 @@ internal final class ApplicationExtension {
       CriticalState<[AutofillExtensionContext.ServiceIdentifier]> = .init(
         .init()
       )
+    let requestedCredentialKind: CriticalState<AutofillExtensionContext.CredentialKind> = .init(.password)
     let rootViewControllerRef: WeakRef<ASCredentialProviderViewController> = .init()
     rootViewControllerRef.value = rootViewController
     let features: Features = FeaturesFactory {
@@ -74,6 +77,22 @@ internal final class ApplicationExtension {
                 completionHandler: nil
               )
           },
+          completeWithOneTimeCode: { code in
+            // One-time code requests are issued by the system only from iOS 18.
+            guard #available(iOS 18.0, *)
+            else {
+              rootViewControllerRef.value?
+                .extensionContext
+                .cancelRequest(withError: ASExtensionError(.failed))
+              return
+            }
+            rootViewControllerRef.value?
+              .extensionContext
+              .completeOneTimeCodeRequest(
+                using: ASOneTimeCodeCredential(code: code),
+                completionHandler: nil
+              )
+          },
           completeWithError: { error in
             rootViewControllerRef.value?
               .extensionContext
@@ -86,6 +105,9 @@ internal final class ApplicationExtension {
           },
           requestedServiceIdentifiers: {
             requestedServiceIdentifiers.get(\.self)
+          },
+          requestedCredentialKind: {
+            requestedCredentialKind.get(\.self)
           }
         )
       )
@@ -103,6 +125,7 @@ internal final class ApplicationExtension {
     )
     self.features = features
     self.requestedServiceIdentifiers = requestedServiceIdentifiers
+    self.requestedCredentialKind = requestedCredentialKind
     self.rootViewControllerRef = rootViewControllerRef
   }
 }
@@ -115,6 +138,9 @@ extension ApplicationExtension {
     self.rootViewControllerRef.value = rootViewController
     self.requestedServiceIdentifiers.access { identifiers in
       identifiers = .init()
+    }
+    self.requestedCredentialKind.access { kind in
+      kind = .password
     }
     setupSnackBarMessages(within: rootViewController.view)
   }
@@ -134,8 +160,12 @@ extension ApplicationExtension {
   }
 
   internal func requestSuggestions(
-    for identifiers: [ASCredentialServiceIdentifier]
+    for identifiers: [ASCredentialServiceIdentifier],
+    credentialKind: AutofillExtensionContext.CredentialKind = .password
   ) {
+    self.requestedCredentialKind.access { kind in
+      kind = credentialKind
+    }
     self.requestedServiceIdentifiers.access { requestedIdentifiers in
       requestedIdentifiers =
         identifiers

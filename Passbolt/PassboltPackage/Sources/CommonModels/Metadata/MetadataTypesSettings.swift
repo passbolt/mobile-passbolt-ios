@@ -65,4 +65,14 @@ extension MetadataTypesSettings {
       return .v5Default
     }
   }
+
+  /// Type of a new standalone TOTP resource.
+  public var defaultTOTPResourceTypeSlug: ResourceSpecification.Slug {
+    switch defaultResourceTypes {
+    case .v4:
+      return .totp
+    case .v5:
+      return .v5StandaloneTOTP
+    }
+  }
 }

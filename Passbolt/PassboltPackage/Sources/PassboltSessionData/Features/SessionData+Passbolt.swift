@@ -32,6 +32,7 @@ import Session
 import SessionData
 
 import struct Foundation.Data
+import struct Foundation.URL
 
 extension SessionData {
 
@@ -52,6 +53,8 @@ extension SessionData {
     let metadataKeysService: MetadataKeysService = try features.instance()
     let metadataSettings: MetadataSettingsService = try features.instance()
     let resourceUpdater: ResourceUpdater = try features.instance()
+    let resourcesListFetchDatabaseOperation: ResourcesListFetchDatabaseOperation = try features.instance()
+    let credentialIdentityStore: OSCredentialIdentityStore = features.instance()
 
     // when diffing endpoint becomes available
     // we could store last update time and reuse it to avoid
@@ -189,6 +192,34 @@ extension SessionData {
       }
     }
 
+    @Sendable nonisolated func refreshAutofillIdentities() async {
+      do {
+        let otpResources: Array<ResourceListItemDSV> = try await resourcesListFetchDatabaseOperation(
+          .init(
+            sorting: .nameAlphabetically,
+            includedTypeSlugs: ResourceSpecification.Slug.allTOTPTypes
+          )
+        )
+        // one identity for each distinct domain of all resource URIs
+        let identities: Array<OSCredentialIdentityStore.CredentialIdentity> = otpResources.flatMap {
+          (resource: ResourceListItemDSV) -> Array<OSCredentialIdentityStore.CredentialIdentity> in
+          let domains: OrderedSet<String> = .init(resource.uris.compactMap(autofillDomain(from:)))
+          return domains.map { (domain: String) -> OSCredentialIdentityStore.CredentialIdentity in
+            .oneTimeCode(
+              domain: domain,
+              label: resource.name,
+              recordIdentifier: resource.id.rawValue.rawValue.uuidString.lowercased()
+            )
+          }
+        }
+        await credentialIdentityStore.replaceIdentities(identities)
+        Diagnostics.logger.info("Registered \(identities.count) one-time code autofill identities.")
+      }
+      catch {
+        error.logged()
+      }
+    }
+
     /// Users and user groups only - everything a recipient picker needs, without the cost of a full refresh.
     ///
     /// Deduplicated the same way `refreshIfNeeded` is: a full refresh already in flight covers both stores and is
@@ -274,6 +305,7 @@ extension SessionData {
             // Metadata keys must be ready before resources are decrypted.
             try await preparedMetadata
             try await refreshResources()
+            await refreshAutofillIdentities()
 
             if configuration.metadata.enabled {
               try await metadataKeysService.sendSessionKeys()
@@ -364,4 +396,15 @@ internal enum RefreshStep: Int, CaseIterable {
     let clamped: Double = min(max(stepFraction, 0.0), 1.0)
     return (Double(self.rawValue) + clamped) / Double(Self.allCases.count)
   }
+}
+
+/// Extracts the domain used for autofill matching, accepting URLs stored without a scheme.
+private func autofillDomain(
+  from url: String
+) -> String? {
+  let urlString: String = url.contains("://") ? url : "https://\(url)"
+  guard let host: String = URL(string: urlString)?.host(), !host.isEmpty
+  else { return .none }
+  // hosts are case insensitive, lowercased to register each domain once
+  return host.lowercased()
 }

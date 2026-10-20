@@ -60,7 +60,7 @@ extension ResourcesController {
           text: filter.text,
           favoriteOnly: filter.favoriteOnly,
           includedTypeSlugs: filter.otpOnly
-            ? [.totp, .passwordWithTOTP, .v5StandaloneTOTP, .v5DefaultWithTOTP]
+            ? ResourceSpecification.Slug.allTOTPTypes
             : [],
           excludedTypeSlugs: isInExtensionContext
             ? [

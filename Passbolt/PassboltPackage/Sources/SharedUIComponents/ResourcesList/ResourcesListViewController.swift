@@ -64,15 +64,18 @@ public final class ResourcesListViewController: ViewController {
       )
     )
 
+    var baseFilter: ResourcesFilter = context.baseFilter
+    baseFilter.otpOnly = baseFilter.otpOnly || context.callbacks.oneTimeCodeMode
     self.contentController = try features.instance(
       context: .init(
-        baseFilter: context.baseFilter,
+        baseFilter: baseFilter,
         filterTextSource: self.searchController
           .searchText.asAnyUpdatable(),
         suggestionFilter: context.callbacks.suggestionFilter ?? { _ in false },
         createResource: context.callbacks.createResource,
         selectResource: context.callbacks.selectResource,
-        resourceMenuAction: context.callbacks.contextualMenuAction
+        resourceMenuAction: context.callbacks.contextualMenuAction,
+        showsOneTimeCodes: context.callbacks.oneTimeCodeMode
       )
     )
   }
@@ -112,6 +115,8 @@ extension ResourcesListViewController {
     internal let selectResource: @Sendable (Resource.ID) async throws -> Void
     internal let contextualMenuAction: (@Sendable (Resource.ID) async throws -> Void)?
     internal let backAction: (@Sendable () async throws -> Void)?
+    /// Lists only TOTP resources, showing their one-time codes.
+    internal let oneTimeCodeMode: Bool
 
     public init(
       suggestionFilter: (@Sendable (ResourceListItemDSV) -> Bool)? = nil,
@@ -121,7 +126,8 @@ extension ResourcesListViewController {
       createResource: @Sendable @escaping () async throws -> Void,
       selectResource: @Sendable @escaping (Resource.ID) async throws -> Void,
       contextualMenuAction: (@Sendable (Resource.ID) async throws -> Void)? = .none,
-      backAction: (@Sendable () async throws -> Void)?
+      backAction: (@Sendable () async throws -> Void)?,
+      oneTimeCodeMode: Bool = false
     ) {
       self.suggestionFilter = suggestionFilter
       self.onClose = onClose
@@ -131,6 +137,7 @@ extension ResourcesListViewController {
       self.selectResource = selectResource
       self.contextualMenuAction = contextualMenuAction
       self.backAction = backAction
+      self.oneTimeCodeMode = oneTimeCodeMode
     }
   }
 
