@@ -19,6 +19,26 @@ files:
   - source: Passbolt/PassboltPackage/Sources/Localization/Localizable.xcstrings
     translation: /Passbolt/PassboltPackage/Sources/Localization/%original_file_name%
     multilingual: true
+    excluded_target_languages:
+      - ar
+      - bg
+      - bs
+      - ca
+      - da
+      - eu
+      - fa
+      - fi
+      - gl
+      - hi
+      - hu
+      - lb
+      - 'no'
+      - pt-PT
+      - sk
+      - sr
+      - tr
+      - zh-CN
+      - zh-TW
   - source: Passbolt/Passbolt/en.lproj/InfoPlist.strings
     translation: /Passbolt/Passbolt/%two_letters_code%.lproj/%original_file_name%
     languages_mapping:
