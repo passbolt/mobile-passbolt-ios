@@ -129,7 +129,7 @@ let package = Package(
     ),
     .package(
       url: "https://github.com/apple/swift-collections.git",
-      .upToNextMajor(from: "1.7.2")
+      .upToNextMajor(from: "1.7.4")
     ),
     .package(
       url: "https://github.com/apple/swift-async-algorithms.git",
@@ -141,7 +141,7 @@ let package = Package(
     ),
     .package(
       url: "https://github.com/pointfreeco/swift-snapshot-testing.git",
-      .upToNextMajor(from: "1.19.6")
+      .upToNextMajor(from: "1.19.7")
     ),
   ],
   targets: [
