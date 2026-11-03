@@ -95,6 +95,64 @@ final class SessionDataAutofillIdentitiesTests: FeaturesTestCase {
       \PasskeysFetchDatabaseOperation.execute,
       with: always([])
     )
+    patch(
+      \Session.currentAccount,
+      with: always(Account.mock_ada)
+    )
+    patch(
+      \OSPreferences.save,
+      with: always(Void())
+    )
+  }
+
+  func test_refreshIfNeeded_doesNotRegisterIdentities_whenSessionAccountChangedDuringRefresh() async throws {
+    patch(
+      \Session.currentAccount,
+      with: always(Account.mock_frances)
+    )
+    patch(
+      \OSCredentialIdentityStore.replaceIdentities,
+      with: { (_: Array<OSCredentialIdentityStore.CredentialIdentity>) in
+        XCTFail("Identities of a closed session must not be written to the store")
+      }
+    )
+
+    let feature: SessionData = try self.testedInstance()
+    try await feature.refreshIfNeeded()
+  }
+
+  func test_refreshIfNeeded_doesNotRegisterIdentities_whenSessionClosedDuringRefresh() async throws {
+    patch(
+      \Session.currentAccount,
+      with: alwaysThrow(MockIssue.error())
+    )
+    patch(
+      \OSCredentialIdentityStore.replaceIdentities,
+      with: { (_: Array<OSCredentialIdentityStore.CredentialIdentity>) in
+        XCTFail("Identities of a closed session must not be written to the store")
+      }
+    )
+
+    let feature: SessionData = try self.testedInstance()
+    try await feature.refreshIfNeeded()
+  }
+
+  func test_refreshIfNeeded_storesIdentitiesOwner_afterRegisteringIdentities() async throws {
+    let savedOwner: CriticalState<String?> = .init(.none)
+    patch(
+      \OSPreferences.save,
+      with: { (value: Sendable, key: OSPreferences.Key) in
+        guard key == .autofillIdentitiesOwner else { return }
+        savedOwner.access { (stored: inout String?) in
+          stored = value as? String
+        }
+      }
+    )
+
+    let feature: SessionData = try self.testedInstance()
+    try await feature.refreshIfNeeded()
+
+    XCTAssertEqual(savedOwner.get(\.self), Account.mock_ada.localID.rawValue)
   }
 
   func test_refreshIfNeeded_registersIdentities_forResourcesWithHost() async throws {

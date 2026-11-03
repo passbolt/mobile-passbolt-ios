@@ -99,6 +99,14 @@ final class SessionDataRefreshTests: FeaturesTestCase {
       \PasskeysFetchDatabaseOperation.execute,
       with: always([])
     )
+    patch(
+      \Session.currentAccount,
+      with: always(Account.mock_ada)
+    )
+    patch(
+      \OSPreferences.save,
+      with: always(Void())
+    )
   }
 
   func test_sessionDataRefresh_shouldNotFetchMetadataKeys_ifFeatureIsDisabled() async throws {

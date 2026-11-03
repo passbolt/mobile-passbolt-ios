@@ -44,6 +44,7 @@ extension SessionData {
 
     let time: OSTime = features.instance()
     let session: Session = try features.instance()
+    let preferences: OSPreferences = features.instance()
 
     let usersStoreDatabaseOperation: UsersStoreDatabaseOperation = try features.instance()
     let userGroupsStoreDatabaseOperation: UserGroupsStoreDatabaseOperation = try features.instance()
@@ -245,8 +246,19 @@ extension SessionData {
           }
         }
         let passkeyIdentities: Array<OSCredentialIdentityStore.CredentialIdentity> = try await loadPasskeyIdentities()
+        // session might be closed or switched while refreshing,
+        // identities of an account that is no longer signed in must not reach the store
+        guard
+          !Task.isCancelled,
+          let currentAccount: Account = try? await session.currentAccount(),
+          currentAccount.localID == account.localID
+        else {
+          Diagnostics.logger.info("Skipping autofill identities of inactive session.")
+          return
+        }
         // replacing clears the whole store, all identity kinds have to be registered at once
         await credentialIdentityStore.replaceIdentities(otpIdentities + passkeyIdentities)
+        preferences.save(account.localID, for: .autofillIdentitiesOwner)
         Diagnostics.logger.info(
           "Registered \(otpIdentities.count) one-time code and \(passkeyIdentities.count) passkey autofill identities."
         )

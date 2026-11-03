@@ -100,6 +100,14 @@ final class SessionDataRefreshRequestsTests: FeaturesTestCase {
       \PasskeysFetchDatabaseOperation.execute,
       with: always([])
     )
+    patch(
+      \Session.currentAccount,
+      with: always(Account.mock_ada)
+    )
+    patch(
+      \OSPreferences.save,
+      with: always(Void())
+    )
     // Resolvable but unused while metadata is disabled.
     usePlaceholder(for: MetadataKeysService.self)
     usePlaceholder(for: MetadataSettingsService.self)

@@ -70,6 +70,12 @@ extension OSCredentialIdentityStore {
   }
 }
 
+extension OSPreferences.Key {
+
+  /// Local ID of the account whose identities are currently in the store.
+  public static var autofillIdentitiesOwner: Self { "autofillIdentitiesOwner" }
+}
+
 extension OSCredentialIdentityStore: StaticFeature {
 
   #if DEBUG
@@ -87,6 +93,25 @@ extension OSCredentialIdentityStore: StaticFeature {
 extension OSCredentialIdentityStore {
 
   fileprivate static var live: Self {
+
+    // last scheduled store operation, operations run one after another in call order
+    // so that a remove issued after a replace always wins
+    let lastOperation: CriticalState<Task<Void, Never>?> = .init(.none)
+
+    @Sendable func serialized(
+      _ operation: @escaping @Sendable () async -> Void
+    ) async {
+      let scheduled: Task<Void, Never> = lastOperation.access { (last: inout Task<Void, Never>?) -> Task<Void, Never> in
+        let previous: Task<Void, Never>? = last
+        let next: Task<Void, Never> = .init {
+          await previous?.value
+          await operation()
+        }
+        last = next
+        return next
+      }
+      await scheduled.value
+    }
 
     @Sendable func storeEnabled() async -> Bool {
       await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
@@ -157,8 +182,12 @@ extension OSCredentialIdentityStore {
     }
 
     return Self(
-      replaceIdentities: replaceIdentities(_:),
-      removeAllIdentities: removeAllIdentities
+      replaceIdentities: { (identities: Array<CredentialIdentity>) in
+        await serialized { await replaceIdentities(identities) }
+      },
+      removeAllIdentities: {
+        await serialized { await removeAllIdentities() }
+      }
     )
   }
 }

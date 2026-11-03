@@ -39,6 +39,7 @@ extension Accounts {
     let accountsListStorage: AccountsListStorage = try features.instance()
     let accountProfileStorage: AccountProfileStorage = try features.instance()
     let credentialIdentityStore: OSCredentialIdentityStore = features.instance()
+    let preferences: OSPreferences = features.instance()
 
     let updatesSource: Updates = .init()
 
@@ -138,7 +139,10 @@ extension Accounts {
       account: Account
     ) async throws {
       Diagnostics.logger.info("Removing local account data...")
-      let identitiesAccountID: Account.LocalID? = accountsListStorage.loadLastUsedAccount()?.localID
+      let identitiesAccountID: Account.LocalID? = preferences.load(
+        Account.LocalID.self,
+        for: .autofillIdentitiesOwner
+      )
       await session.close(account)
       accountsListStorage.deleteAccount(account.localID)
       if identitiesAccountID == .none  // owner unknown
@@ -146,6 +150,7 @@ extension Accounts {
         || accountsListStorage.loadAccounts().isEmpty
       {
         await credentialIdentityStore.removeAllIdentities()
+        preferences.deleteValue(for: .autofillIdentitiesOwner)
       }  // else identities of other account are kept
       updatesSource.update()
       Diagnostics.logger.info("...removing local account data succeeded!")

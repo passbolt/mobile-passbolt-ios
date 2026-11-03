@@ -53,6 +53,14 @@ final class AccountsStoreTests: LoadableFeatureTestCase<Accounts>, @unchecked Se
       \AccountsListStorage.loadLastUsedAccount,
       with: always(.none)
     )
+    patch(
+      \OSPreferences.load,
+      with: always(.none)
+    )
+    patch(
+      \OSPreferences.delete,
+      with: always(Void())
+    )
   }
 
   func test_storedAccounts_returnsAccountsFromAccountsDataStore() async throws {
@@ -224,9 +232,9 @@ final class AccountsStoreTests: LoadableFeatureTestCase<Accounts>, @unchecked Se
     XCTAssertEqual(result.value, Account.mock_ada.localID)
   }
 
-  func test_removeAccount_removesIdentities_whenRemovedAccountWasLastUsed() async throws {
+  func test_removeAccount_removesIdentities_whenRemovedAccountOwnsThem() async throws {
     let removed: UnsafeSendable<Bool> = .init(false)
-    self.prepareIdentitiesRemoval(lastUsed: .mock_ada, remaining: [.mock_frances], removed: removed)
+    self.prepareIdentitiesRemoval(lastUsed: .mock_ada, owner: .mock_ada, remaining: [.mock_frances], removed: removed)
 
     let accounts: Accounts = try testedInstance()
     _ = try? await accounts.removeAccount(Account.mock_ada)
@@ -234,9 +242,14 @@ final class AccountsStoreTests: LoadableFeatureTestCase<Accounts>, @unchecked Se
     XCTAssertEqual(removed.value, true)
   }
 
-  func test_removeAccount_keepsIdentities_whenOtherRemainingAccountWasLastUsed() async throws {
+  func test_removeAccount_keepsIdentities_whenOtherRemainingAccountOwnsThem() async throws {
     let removed: UnsafeSendable<Bool> = .init(false)
-    self.prepareIdentitiesRemoval(lastUsed: .mock_frances, remaining: [.mock_frances], removed: removed)
+    self.prepareIdentitiesRemoval(
+      lastUsed: .mock_frances,
+      owner: .mock_frances,
+      remaining: [.mock_frances],
+      removed: removed
+    )
 
     let accounts: Accounts = try testedInstance()
     _ = try? await accounts.removeAccount(Account.mock_ada)
@@ -246,7 +259,7 @@ final class AccountsStoreTests: LoadableFeatureTestCase<Accounts>, @unchecked Se
 
   func test_removeAccount_removesIdentities_whenNoAccountRemains() async throws {
     let removed: UnsafeSendable<Bool> = .init(false)
-    self.prepareIdentitiesRemoval(lastUsed: .mock_frances, remaining: [], removed: removed)
+    self.prepareIdentitiesRemoval(lastUsed: .mock_frances, owner: .mock_frances, remaining: [], removed: removed)
 
     let accounts: Accounts = try testedInstance()
     _ = try? await accounts.removeAccount(Account.mock_ada)
@@ -254,24 +267,81 @@ final class AccountsStoreTests: LoadableFeatureTestCase<Accounts>, @unchecked Se
     XCTAssertEqual(removed.value, true)
   }
 
-  func test_removeAccount_removesIdentities_whenLastUsedAccountIsUnknown() async throws {
+  func test_removeAccount_removesIdentities_whenOwnerIsUnknown() async throws {
     let removed: UnsafeSendable<Bool> = .init(false)
-    self.prepareIdentitiesRemoval(lastUsed: .none, remaining: [.mock_frances], removed: removed)
+    self.prepareIdentitiesRemoval(lastUsed: .none, owner: .none, remaining: [.mock_frances], removed: removed)
 
     let accounts: Accounts = try testedInstance()
     _ = try? await accounts.removeAccount(Account.mock_ada)
 
     XCTAssertEqual(removed.value, true)
+  }
+
+  func test_removeAccount_removesIdentities_whenRemovedAccountOwnsThem_andOtherAccountWasLastUsed() async throws {
+    let removed: UnsafeSendable<Bool> = .init(false)
+    self.prepareIdentitiesRemoval(
+      lastUsed: .mock_frances,
+      owner: .mock_ada,
+      remaining: [.mock_frances],
+      removed: removed
+    )
+
+    let accounts: Accounts = try testedInstance()
+    _ = try? await accounts.removeAccount(Account.mock_ada)
+
+    XCTAssertEqual(removed.value, true)
+  }
+
+  func test_removeAccount_keepsIdentities_whenOtherAccountOwnsThem_andRemovedAccountWasLastUsed() async throws {
+    let removed: UnsafeSendable<Bool> = .init(false)
+    self.prepareIdentitiesRemoval(
+      lastUsed: .mock_ada,
+      owner: .mock_frances,
+      remaining: [.mock_frances],
+      removed: removed
+    )
+
+    let accounts: Accounts = try testedInstance()
+    _ = try? await accounts.removeAccount(Account.mock_ada)
+
+    XCTAssertEqual(removed.value, false)
+  }
+
+  func test_removeAccount_clearsIdentitiesOwner_whenIdentitiesAreRemoved() async throws {
+    let removed: UnsafeSendable<Bool> = .init(false)
+    self.prepareIdentitiesRemoval(lastUsed: .mock_ada, owner: .mock_ada, remaining: [.mock_frances], removed: removed)
+    let deletedKeys: CriticalState<Array<OSPreferences.Key>> = .init(.init())
+    patch(
+      \OSPreferences.delete,
+      with: { (key: OSPreferences.Key) in
+        deletedKeys.access { (keys: inout Array<OSPreferences.Key>) in
+          keys.append(key)
+        }
+      }
+    )
+
+    let accounts: Accounts = try testedInstance()
+    _ = try? await accounts.removeAccount(Account.mock_ada)
+
+    XCTAssertEqual(removed.value, true)
+    XCTAssertTrue(deletedKeys.get(\.self).contains(.autofillIdentitiesOwner))
   }
 
   private func prepareIdentitiesRemoval(
     lastUsed: Account?,
+    owner: Account?,
     remaining: Array<Account>,
     removed: UnsafeSendable<Bool>
   ) {
     patch(
       \AccountsListStorage.loadLastUsedAccount,
       with: always(lastUsed)
+    )
+    patch(
+      \OSPreferences.load,
+      with: { (key: OSPreferences.Key) -> Any? in
+        key == .autofillIdentitiesOwner ? owner?.localID.rawValue : .none
+      }
     )
     patch(
       \AccountsListStorage.loadAccounts,
