@@ -35,7 +35,6 @@ extension ResourcesListFetchDatabaseOperation {
     connection: SQLiteConnection
   ) throws -> Array<ResourceListItemDSV> {
     var statement: SQLiteStatement
-    let uriDelimiter = "||"
     if let foldersFilter: ResourcesFolderDatabaseFilter = input.folders {
 
       // note that current filters application is not optimal,
@@ -77,7 +76,7 @@ extension ResourcesListFetchDatabaseOperation {
               resourceMetadata.icon_value AS iconValue,
               resourceMetadata.icon_background_color AS iconBackgroundColor,
               resources.expired AS expired,
-              group_concat(resourceURI.uri, ?) AS uris
+              json_group_array(resourceURI.uri) AS uris
             FROM
               resources
             JOIN
@@ -102,7 +101,6 @@ extension ResourcesListFetchDatabaseOperation {
         statement.appendArguments(
           foldersFilter.folderID
         )
-        statement.appendArgument(uriDelimiter)
       }
       else {
         statement = """
@@ -118,7 +116,7 @@ extension ResourcesListFetchDatabaseOperation {
               resourceMetadata.icon_type AS iconType,
               resourceMetadata.icon_value AS iconValue,
               resourceMetadata.icon_background_color AS iconBackgroundColor,
-              group_concat(resourceURI.uri, ?) AS uris
+              json_group_array(resourceURI.uri) AS uris
             FROM
               resources
             JOIN
@@ -136,7 +134,6 @@ extension ResourcesListFetchDatabaseOperation {
             WHERE
               resources.parentFolderID IS ?
           """
-        statement.appendArgument(uriDelimiter)
         statement.appendArgument(foldersFilter.folderID)
       }
     }
@@ -154,7 +151,7 @@ extension ResourcesListFetchDatabaseOperation {
             resourceMetadata.icon_type AS iconType,
             resourceMetadata.icon_value AS iconValue,
             resourceMetadata.icon_background_color AS iconBackgroundColor,
-            group_concat(resourceURI.uri, ?) AS uris
+            json_group_array(resourceURI.uri) AS uris
           FROM
             resources
           JOIN
@@ -172,7 +169,6 @@ extension ResourcesListFetchDatabaseOperation {
           WHERE
             1 -- equivalent of true, used to simplify dynamic query building
         """
-      statement.appendArgument(uriDelimiter)
     }
 
     if let ftsParams: FTSQueryParameters = prepareFTSQueries(text: input.text) {
@@ -569,6 +565,8 @@ extension ResourcesListFetchDatabaseOperation {
     // end query
     statement.append(";")
 
+    let urisDecoder: JSONDecoder = .default
+
     return
       try connection
       .fetch(using: statement) { dataRow -> ResourceListItemDSV in
@@ -600,7 +598,25 @@ extension ResourcesListFetchDatabaseOperation {
           backgroundColor: dataRow.iconBackgroundColor
         )
 
-        let uris: Array<String> = dataRow.uris?.components(separatedBy: uriDelimiter) ?? .init()
+        // URIs come as a JSON array, so a URI may contain any text; LEFT JOIN without URIs yields [null]
+        let urisJSON: String = dataRow.uris ?? "[]"
+        let uris: Array<String>
+        do {
+          uris =
+            try urisDecoder
+            .decode(Array<String?>.self, from: Data(urisJSON.utf8))
+            .compactMap { $0 }
+        }
+        catch {
+          throw
+            DatabaseIssue
+            .error(
+              underlyingError:
+                DatabaseDataInvalid
+                .error(for: ResourceListItemDSV.self)
+            )
+            .recording(dataRow, for: "dataRow")
+        }
 
         return ResourceListItemDSV(
           id: id,

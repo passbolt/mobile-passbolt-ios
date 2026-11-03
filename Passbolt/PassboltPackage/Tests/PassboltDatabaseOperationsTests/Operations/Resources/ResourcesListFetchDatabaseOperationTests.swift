@@ -326,6 +326,55 @@ final internal class ResourcesListFetchDatabaseOperationTests: DatabaseOperation
     XCTAssertEqual(staleResults.count, 0)
   }
 
+  internal func test_whenResourceHasSeveralURIs_thenAllURIsAreReturned() async throws {
+    let resource: ResourceDTO = try self.resource(
+      name: "Several URIs",
+      uris: ["https://first.example", "https://second.example", "https://third.example"]
+    )
+    try await self.storeResources([resource])
+
+    let operation: ResourcesListFetchDatabaseOperation = try self.testedInstance()
+    let results: Array<ResourceListItemDSV> = try await operation.execute(
+      .init(sorting: .nameAlphabetically)
+    )
+
+    XCTAssertEqual(results.count, 1)
+    XCTAssertEqual(
+      Set(results[0].uris),
+      ["https://first.example", "https://second.example", "https://third.example"]
+    )
+  }
+
+  internal func test_whenResourceHasNoURIs_thenEmptyURIsAreReturned() async throws {
+    let resource: ResourceDTO = try self.resource(name: "No URIs", uris: [])
+    try await self.storeResources([resource])
+
+    let operation: ResourcesListFetchDatabaseOperation = try self.testedInstance()
+    let results: Array<ResourceListItemDSV> = try await operation.execute(
+      .init(sorting: .nameAlphabetically)
+    )
+
+    XCTAssertEqual(results.count, 1)
+    XCTAssertEqual(results[0].uris, [])
+  }
+
+  internal func test_whenURIContainsSpecialCharacters_thenItIsReturnedIntact() async throws {
+    let uris: Array<String> = [
+      "https://legit.example||https://attacker.example",
+      "https://example.com/?q=\"quoted\",a\\b[0]",
+    ]
+    let resource: ResourceDTO = try self.resource(name: "Special URI", uris: uris)
+    try await self.storeResources([resource])
+
+    let operation: ResourcesListFetchDatabaseOperation = try self.testedInstance()
+    let results: Array<ResourceListItemDSV> = try await operation.execute(
+      .init(sorting: .nameAlphabetically)
+    )
+
+    XCTAssertEqual(results.count, 1)
+    XCTAssertEqual(Set(results[0].uris), Set(uris))
+  }
+
   internal func test_whenSearchingWithSpecialCharacters_thenDoesNotCrash() async throws {
     let resource: ResourceDTO = .create(resourceTypeId: testResourceType.id, name: "Test Resource")
     try await self.storeResources([resource])
@@ -340,5 +389,40 @@ final internal class ResourcesListFetchDatabaseOperationTests: DatabaseOperation
 
     // Should not crash — the sanitized query may or may not match, but must not throw
     XCTAssertEqual(results.count, 0)
+  }
+}
+
+extension ResourcesListFetchDatabaseOperationTests {
+
+  /// Resource with v5 metadata holding the given URI list.
+  fileprivate func resource(
+    name: String,
+    uris: Array<String>
+  ) throws -> ResourceDTO {
+    let resourceID: Resource.ID = .init()
+    let metadataJSON: Dictionary<String, Any> = [
+      "object_type": "PASSBOLT_RESOURCE_METADATA",
+      "name": name,
+      "uris": uris,
+    ]
+    let metadataData: Data = try JSONSerialization.data(withJSONObject: metadataJSON)
+
+    var resource: ResourceDTO = .init(
+      id: resourceID,
+      typeID: testResourceType.id,
+      parentFolderID: .none,
+      favoriteID: .none,
+      name: name,
+      permission: .owner,
+      permissions: .init(),
+      uri: .none,
+      username: .none,
+      description: .none,
+      tags: .init(),
+      modified: .now,
+      expired: .none
+    )
+    resource.metadata = try ResourceMetadataDTO(resourceId: resourceID, data: metadataData)
+    return resource
   }
 }
