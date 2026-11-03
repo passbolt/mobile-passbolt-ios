@@ -25,18 +25,23 @@ import Features
 
 public struct NavigationRestoration: Sendable {
 
-  public var saveCurrent: @Sendable () async throws -> Void
-  public var canRestore: @Sendable () async throws -> Bool
-  public var restore: @Sendable () async throws -> Void
+  /// Remember currently displayed navigation as belonging
+  /// to the given account, replacing anything remembered before.
+  public var saveCurrent: @Sendable (Account) async throws -> Void
+  /// Restore navigation remembered for the given account.
+  /// Returns false if there was nothing to restore.
+  public var restore: @Sendable (Account) async throws -> Bool
+  /// Forget remembered navigation, if any.
+  public var discard: @Sendable () -> Void
 }
 
 extension NavigationRestoration: LoadableFeature {
 
   public static var placeholder: Self {
     .init(
-      saveCurrent: unimplemented0(),
-      canRestore: unimplemented0(),
-      restore: unimplemented0()
+      saveCurrent: unimplemented1(),
+      restore: unimplemented1(),
+      discard: unimplemented0()
     )
   }
 
@@ -44,26 +49,34 @@ extension NavigationRestoration: LoadableFeature {
     features: Features
   ) throws -> Self {
     let rootNavigation: RootNavigation = try features.instance()
-    let restorationPoint: CriticalState<(item: AnyNavigationItem, useNavigationStack: Bool)?> = .init(.none)
+    // saved root holds features and state of the account
+    // it was created for, it can't be restored for other account
+    let restorationPoint: CriticalState<(account: Account, item: AnyNavigationItem, useNavigationStack: Bool)?> =
+      .init(.none)
 
     return .init(
-      saveCurrent: { [rootNavigation] in
+      saveCurrent: { [rootNavigation] (account: Account) in
         await MainActor.run {
           if let currentRoot: AnyNavigationItem = rootNavigation.state.currentRoot {
-            restorationPoint.set((currentRoot, rootNavigation.state.useNavigationStack))
+            restorationPoint.set((account, currentRoot, rootNavigation.state.useNavigationStack))
+          }
+          else {
+            restorationPoint.set(.none)
           }
         }
       },
-      canRestore: {
-        restorationPoint.get() != nil
-      },
-      restore: { [rootNavigation] in
-        guard let saved = restorationPoint.get() else {
-          return
-        }
+      restore: { [rootNavigation] (account: Account) -> Bool in
+        guard
+          let saved: (account: Account, item: AnyNavigationItem, useNavigationStack: Bool) =
+            restorationPoint.exchange(with: .none),
+          saved.account == account
+        else { return false }
         await MainActor.run {
           rootNavigation.state.setRoot(saved.item, withNavigationStack: saved.useNavigationStack)
         }
+        return true
+      },
+      discard: {
         restorationPoint.set(.none)
       }
     )

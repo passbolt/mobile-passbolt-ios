@@ -158,6 +158,9 @@ extension AutofillRootViewController {
     // Close any existing session to ensure fresh authorization
     // produces a new `.authorized` event on re-invocation.
     await self.session.close(.none)
+    // saved navigation outlives this controller,
+    // never restore state from previous activation
+    self.navigationRestoration.discard()
 
     let storedAccounts: Array<AccountWithProfile> = accounts.storedAccounts()
 
@@ -195,14 +198,8 @@ extension AutofillRootViewController {
           try await SessionStateChangeEvent.subscribe { (event: SessionStateChangeEvent) async throws in
             switch event {
             case .authorized(let account):
-              if let restorationAccount: Account = self.restorationAccount.get(),
-                restorationAccount == account,
-                try await self.navigationRestoration.canRestore()
-              {
-                self.restorationAccount.set(.none)
-                try await self.navigationRestoration.restore()
-              }
-              else {
+              let restored: Bool = try await self.navigationRestoration.restore(account)
+              if !restored {
                 let features: Features = try await self.features
                   .branchIfNeeded(scope: AccountScope.self, context: account)
                   .branchIfNeeded(
@@ -244,10 +241,8 @@ extension AutofillRootViewController {
                 }
               }
             case .requestedPassphrase(let account):
-              self.restorationAccount.set(account)
-
               await consumingErrors {
-                try await self.navigationRestoration.saveCurrent()
+                try await self.navigationRestoration.saveCurrent(account)
                 let navigationToAccountSelection: NavigationToAccountSelection = try await self.features.instance()
                 try await navigationToAccountSelection.perform(
                   context: .signIn
@@ -262,14 +257,13 @@ extension AutofillRootViewController {
               await self.features.navigateToMFAAuthorizationCatching(providers: providers)
 
             case .closed:
-              self.restorationAccount.set(.none)
+              self.navigationRestoration.discard()
               if self.accounts.storedAccounts().isEmpty {
                 let navigateToNoAccounts: NavigationToNoAccounts = try await self.features.instance()
                 try await navigateToNoAccounts.perform()
               }
               else {
                 await consumingErrors {
-                  try await self.navigationRestoration.saveCurrent()
                   let navigationToAccountSelection: NavigationToAccountSelection = try await self.features.instance()
                   try await navigationToAccountSelection.perform(
                     context: .signIn

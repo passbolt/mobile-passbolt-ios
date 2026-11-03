@@ -69,10 +69,10 @@ internal final class Window {
         case .useAuthorizedScreenState(let account):
           self.screenStateAccount = account
 
-          if try await navigationRestoration.canRestore() {
-            try await navigationRestoration.restore()
-          }
-          else {
+          // restores only state saved for the same account,
+          // other account starts from splash
+          let restored: Bool = try await navigationRestoration.restore(account)
+          if !restored {
             let navigationToSplashScreen: NavigationToSplashScreen =
               try self.features.instance()
             try await navigationToSplashScreen.perform(context: account)
@@ -83,6 +83,8 @@ internal final class Window {
         // - home (for authorized)
         // - account selection (for unauthorized)
         case .useInitialScreenState:
+          // session closed, saved state can't be used anymore
+          navigationRestoration.discard()
           let navigationToSplashScreen: NavigationToSplashScreen =
             try self.features.instance()
           try await navigationToSplashScreen.perform(context: .none)
@@ -92,7 +94,7 @@ internal final class Window {
           guard
             !self.isAuthorizationDisplayed
           else { return }
-          try await navigationRestoration.saveCurrent()
+          try await navigationRestoration.saveCurrent(account)
           self.screenStateAccount = account
 
           let navigationToAccountSelection: NavigationToAccountSelection =
