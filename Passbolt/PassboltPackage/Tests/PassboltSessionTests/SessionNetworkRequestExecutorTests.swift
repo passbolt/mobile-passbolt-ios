@@ -127,6 +127,88 @@ final class SessionNetworkRequestExecutorTests: LoadableFeatureTestCase<SessionN
     }
   }
 
+  func test_execute_throwsSessionClosed_withoutExecutingRequest_whenAccountSwitchedWhileWaitingForAccessToken() {
+    self.currentAccount = Optional<Account>.some(.mock_ada)
+    patch(
+      \SessionState.account,
+      with: always(self.currentAccount)
+    )
+    patch(
+      \SessionStateEnsurance.accessToken,
+      with: { (_) async throws in
+        self.currentAccount = Optional<Account>.some(.mock_frances)
+        return SessionAccessToken.valid
+      }
+    )
+    patch(
+      \SessionState.mfaToken,
+      with: always(.none)
+    )
+    patch(
+      \NetworkRequestExecutor.execute,
+      with: always(self.executed(returning: .init(url: .test, statusCode: 200, headers: [:], body: .empty)))
+    )
+    withTestedInstanceNotExecuted { (testedInstance: SessionNetworkRequestExecutor) in
+      do {
+        _ = try await testedInstance.execute(.none)
+        XCTFail("Expected SessionClosed")
+      }
+      catch is SessionClosed {
+        // expected
+      }
+      catch {
+        XCTFail("Unexpected error: \(error)")
+      }
+    }
+  }
+
+  func test_execute_doesNotInvalidateAccessToken_whenAccountSwitchedBeforeUnauthorizedResponse() {
+    self.currentAccount = Optional<Account>.some(.mock_ada)
+    patch(
+      \SessionState.account,
+      with: always(self.currentAccount)
+    )
+    patch(
+      \SessionStateEnsurance.accessToken,
+      with: always(.valid)
+    )
+    patch(
+      \SessionState.mfaToken,
+      with: always(.none)
+    )
+    patch(
+      \NetworkRequestExecutor.execute,
+      with: { (_: HTTPRequest) in
+        self.currentAccount = Optional<Account>.some(.mock_frances)
+        throw HTTPUnauthorized.error(
+          request: .init(),
+          response: .init(
+            url: .test,
+            statusCode: 401,
+            headers: [:],
+            body: .empty
+          )
+        )
+      }
+    )
+    patch(
+      \SessionState.accessTokenInvalidate,
+      with: always(self.executed())
+    )
+    withTestedInstanceNotExecuted { (testedInstance: SessionNetworkRequestExecutor) in
+      do {
+        _ = try await testedInstance.execute(.none)
+        XCTFail("Expected SessionClosed")
+      }
+      catch is SessionClosed {
+        // expected
+      }
+      catch {
+        XCTFail("Unexpected error: \(error)")
+      }
+    }
+  }
+
   func test_execute_requestsMFAAuthorization_whenForbiddenContainsProviderNotSupported() {
     let requestedProviders: CriticalState<Array<SessionMFAProvider>?> = .init(.none)
     patch(

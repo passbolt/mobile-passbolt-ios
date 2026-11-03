@@ -96,6 +96,22 @@ extension SessionAuthorizationState {
     let passphraseAuthorizationAwaiterGroup: AwaiterGroup<Void> = .init()
     let mfaAuthorizationAwaiterGroup: AwaiterGroup<Void> = .init()
 
+    @SessionActor func awaitAuthorization(
+      for request: SessionAuthorizationRequest,
+      in awaiterGroup: AwaiterGroup<Void>
+    ) async throws {
+      try await awaiterGroup.awaiter()
+      // awaiters are not bound to any account, authorization
+      // might have completed for a different account, waiting
+      // request must not continue with other account session
+      guard request.account == sessionState.account()
+      else {
+        throw
+          SessionClosed
+          .error(account: request.account)
+      }
+    }
+
     @SessionActor func waitForAuthorizationIfNeeded(
       _ request: SessionAuthorizationRequest
     ) async throws {
@@ -148,7 +164,10 @@ extension SessionAuthorizationState {
             // request authorization if passphrase missing
             try sessionState.authorizationRequested(request)
             // wait for authorization
-            try await passphraseAuthorizationAwaiterGroup.awaiter()
+            try await awaitAuthorization(
+              for: request,
+              in: passphraseAuthorizationAwaiterGroup
+            )
           }
           else {
             return  // no need to request or wait
@@ -159,7 +178,10 @@ extension SessionAuthorizationState {
             // request authorization if mfa token missing
             try sessionState.authorizationRequested(request)
             // wait for authorization
-            try await mfaAuthorizationAwaiterGroup.awaiter()
+            try await awaitAuthorization(
+              for: request,
+              in: mfaAuthorizationAwaiterGroup
+            )
           }
           else {
             return  // no need to request or wait
@@ -171,10 +193,16 @@ extension SessionAuthorizationState {
         switch request {
         case .passphrase:
           // wait for authorization
-          try await passphraseAuthorizationAwaiterGroup.awaiter()
+          try await awaitAuthorization(
+            for: request,
+            in: passphraseAuthorizationAwaiterGroup
+          )
         case .mfa:
           // wait for authorization
-          try await mfaAuthorizationAwaiterGroup.awaiter()
+          try await awaitAuthorization(
+            for: request,
+            in: mfaAuthorizationAwaiterGroup
+          )
         }
 
       // already requested passphrase
@@ -182,13 +210,19 @@ extension SessionAuthorizationState {
         switch request {
         case .passphrase:
           // wait for authorization
-          try await passphraseAuthorizationAwaiterGroup.awaiter()
+          try await awaitAuthorization(
+            for: request,
+            in: passphraseAuthorizationAwaiterGroup
+          )
         case .mfa:
           if case .none = sessionState.mfaToken() {
             // request authorization if mfa token missing
             try sessionState.authorizationRequested(request)
             // wait for authorization
-            try await mfaAuthorizationAwaiterGroup.awaiter()
+            try await awaitAuthorization(
+              for: request,
+              in: mfaAuthorizationAwaiterGroup
+            )
           }
           else {
             return  // no need to request or wait
@@ -203,7 +237,10 @@ extension SessionAuthorizationState {
             // request authorization if passphrase missing
             try sessionState.authorizationRequested(request)
             // wait for authorization
-            try await passphraseAuthorizationAwaiterGroup.awaiter()
+            try await awaitAuthorization(
+              for: request,
+              in: passphraseAuthorizationAwaiterGroup
+            )
           }
           else {
             return  // no need to request or wait
@@ -211,7 +248,10 @@ extension SessionAuthorizationState {
 
         case .mfa:
           // wait for authorization
-          try await mfaAuthorizationAwaiterGroup.awaiter()
+          try await awaitAuthorization(
+            for: request,
+            in: mfaAuthorizationAwaiterGroup
+          )
         }
       }
     }

@@ -61,6 +61,19 @@ extension SessionStateEnsurance {
     let sessionAuthorization: SessionAuthorization = try features.instance()
     let sessionAuthorizationState: SessionAuthorizationState = try features.instance()
 
+    @SessionActor func ensureSessionAccount(
+      _ account: Account
+    ) throws {
+      // session might have been switched to a different
+      // account while waiting, never use its credentials
+      guard account == sessionState.account()
+      else {
+        throw
+          SessionClosed
+          .error(account: account)
+      }
+    }
+
     @SessionActor @Sendable func passphrase(
       _ account: Account
     ) async throws -> Passphrase {
@@ -68,6 +81,8 @@ extension SessionStateEnsurance {
         .waitForAuthorizationIfNeeded(
           .passphrase(account)
         )
+
+      try ensureSessionAccount(account)
 
       if let passphrase: Passphrase = sessionState.passphrase() {
         return passphrase
@@ -87,6 +102,8 @@ extension SessionStateEnsurance {
           .passphrase(account)
         )
 
+      try ensureSessionAccount(account)
+
       if let token: SessionAccessToken = sessionState.validAccessToken() {
         return token
       }
@@ -96,6 +113,8 @@ extension SessionStateEnsurance {
             try await sessionAuthorization
               .refreshTokens(account, passphrase)
           }
+
+        try ensureSessionAccount(account)
 
         if let token: SessionAccessToken = sessionState.validAccessToken() {
           return token

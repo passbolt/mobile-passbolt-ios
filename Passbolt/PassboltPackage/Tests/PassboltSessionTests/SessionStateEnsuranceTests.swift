@@ -36,6 +36,11 @@ final class SessionStateEnsuranceTests: LoadableFeatureTestCase<SessionStateEnsu
 
   override func prepare() throws {
     use(SessionAuthorization.placeholder)
+    self.currentAccount = Optional<Account>.some(.mock_ada)
+    patch(
+      \SessionState.account,
+      with: always(self.currentAccount)
+    )
   }
 
   func test_passphrase_throws_withInvalidAuthorizationState() {
@@ -258,6 +263,76 @@ final class SessionStateEnsuranceTests: LoadableFeatureTestCase<SessionStateEnsu
     )
     withTestedInstanceThrows(
       MockIssue.self
+    ) { (testedInstance: SessionStateEnsurance) in
+      try await testedInstance.accessToken(.mock_ada)
+    }
+  }
+
+  func test_passphrase_throwsSessionClosed_whenAccountSwitchedWhileWaitingForAuthorization() {
+    patch(
+      \SessionState.passphrase,
+      with: always("passphrase")
+    )
+    patch(
+      \SessionAuthorizationState.waitForAuthorizationIfNeeded,
+      with: { (_) async throws in
+        self.currentAccount = Optional<Account>.some(.mock_frances)
+      }
+    )
+    withTestedInstanceThrows(
+      SessionClosed.self
+    ) { (testedInstance: SessionStateEnsurance) in
+      try await testedInstance.passphrase(.mock_ada)
+    }
+  }
+
+  func test_accessToken_throwsSessionClosed_whenAccountSwitchedWhileWaitingForAuthorization() {
+    patch(
+      \SessionState.validAccessToken,
+      with: always(.valid)
+    )
+    patch(
+      \SessionAuthorizationState.waitForAuthorizationIfNeeded,
+      with: { (_) async throws in
+        self.currentAccount = Optional<Account>.some(.mock_frances)
+      }
+    )
+    withTestedInstanceThrows(
+      SessionClosed.self
+    ) { (testedInstance: SessionStateEnsurance) in
+      try await testedInstance.accessToken(.mock_ada)
+    }
+  }
+
+  func test_accessToken_throwsSessionClosed_whenAccountSwitchedDuringRefresh() {
+    self.currentToken = Optional<SessionAccessToken>.none
+    patch(
+      \SessionState.validAccessToken,
+      with: always(self.currentToken)
+    )
+    patch(
+      \SessionState.passphrase,
+      with: always("passphrase")
+    )
+    patch(
+      \SessionAuthorization.refreshTokens,
+      with: { (_, _) async throws in
+        self.currentAccount = Optional<Account>.some(.mock_frances)
+        self.currentToken = SessionAccessToken.valid
+      }
+    )
+    patch(
+      \SessionAuthorizationState.waitForAuthorizationIfNeeded,
+      with: always(Void())
+    )
+    patch(
+      \SessionAuthorizationState.performAuthorization,
+      with: { (_, authorization) async throws in
+        try await authorization()
+      }
+    )
+    withTestedInstanceThrows(
+      SessionClosed.self
     ) { (testedInstance: SessionStateEnsurance) in
       try await testedInstance.accessToken(.mock_ada)
     }

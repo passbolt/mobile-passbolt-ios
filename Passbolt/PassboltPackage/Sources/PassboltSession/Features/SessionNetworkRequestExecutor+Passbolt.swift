@@ -38,11 +38,26 @@ extension SessionNetworkRequestExecutor {
     let sessionAuthorizationState: SessionAuthorizationState = try features.instance()
     let networkRequestExecutor: NetworkRequestExecutor = try features.instance()
 
+    @SessionActor func ensureSessionAccount(
+      _ account: Account
+    ) throws {
+      // session might have been switched to a different
+      // account while waiting, never use or modify its state
+      guard account == sessionState.account()
+      else {
+        throw
+          SessionClosed
+          .error(account: account)
+      }
+    }
+
     @SessionActor @Sendable func prepareRequest(
       _ mutation: Mutation<HTTPRequest>,
       for account: Account
     ) async throws -> HTTPRequest {
       let accessToken: SessionAccessToken = try await sessionStateEnsurance.accessToken(account)
+      // request is built for the account domain
+      try ensureSessionAccount(account)
       let mfaToken: SessionMFAToken? = sessionState.mfaToken()
 
       return Mutation<HTTPRequest>
@@ -102,6 +117,7 @@ extension SessionNetworkRequestExecutor {
           )
       }
       catch is HTTPUnauthorized {
+        try ensureSessionAccount(account)
         sessionState.accessTokenInvalidate()
 
         return try await retry(
@@ -114,6 +130,7 @@ extension SessionNetworkRequestExecutor {
           let mfaResponse: MFARequiredResponse = decodeMFARequired(from: forbidden.response, using: JSONDecoder.default)
         else { throw forbidden }
 
+        try ensureSessionAccount(account)
         sessionState.mfaTokenInvalidate()
         try sessionState
           .authorizationRequested(
@@ -163,6 +180,7 @@ extension SessionNetworkRequestExecutor {
             let mfaResponse: MFARequiredResponse = decodeMFARequired(from: redirectResponse, using: JSONDecoder.default)
           else { throw redirect }
 
+          try ensureSessionAccount(account)
           sessionState.mfaTokenInvalidate()
           try sessionState
             .authorizationRequested(
@@ -178,6 +196,7 @@ extension SessionNetworkRequestExecutor {
           )
         }
         catch _ as HTTPUnauthorized {
+          try ensureSessionAccount(account)
           sessionState.accessTokenInvalidate()
 
           return try await retry(
@@ -193,6 +212,7 @@ extension SessionNetworkRequestExecutor {
             )
           else { throw forbidden }
 
+          try ensureSessionAccount(account)
           sessionState.mfaTokenInvalidate()
           try sessionState
             .authorizationRequested(
