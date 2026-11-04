@@ -82,36 +82,38 @@ internal final class SplashScreenViewController: ViewController {
     if storedAccounts.isEmpty {
       return await navigate(to: .accountSetup)
     }
-    else if let currentAccount: Account =
-      try? await session.currentAccount(),
-      currentAccount == context || context == .none
-    {
-      switch await session.pendingAuthorization() {
-      case .none:
-        do {
-          return
-            try await navigate(
-              to: .home(
-                .init(
-                  account: currentAccount,
-                  configuration: sessionConfigurationLoader.sessionConfiguration()
-                )
-              )
-            )
-        }
-        catch {
-          return await navigate(to: .featureConfigFetchError)
-        }
-
-      case .mfa(_, let mfaProviders):
-        return await navigate(to: .mfaAuthorization(mfaProviders))
-
-      case .passphrase(let account):
-        return await navigate(to: .accountSelection(account, message: "authorization.prompt.refresh.session.reason"))
+    else {
+      do {
+        return try await navigate(to: self.sessionDestination())
+      }
+      catch {
+        return await navigate(to: .featureConfigFetchError)
       }
     }
-    else {
-      return await navigate(to: .accountSelection(context, message: .none))
+  }
+
+  /// Destination for the current session, home is reachable only for a fully authorized
+  /// session of the requested account. Throws when fetching the session configuration fails.
+  private func sessionDestination() async throws -> Destination {
+    guard
+      let currentAccount: Account = try? await session.currentAccount(),
+      currentAccount == context || context == .none
+    else { return .accountSelection(context, message: .none) }
+
+    switch await session.pendingAuthorization() {
+    case .none:
+      return .home(
+        .init(
+          account: currentAccount,
+          configuration: try await sessionConfigurationLoader.sessionConfiguration()
+        )
+      )
+
+    case .mfa(_, let mfaProviders):
+      return .mfaAuthorization(mfaProviders)
+
+    case .passphrase(let account):
+      return .accountSelection(account, message: "authorization.prompt.refresh.session.reason")
     }
   }
 
@@ -322,14 +324,10 @@ internal final class SplashScreenViewController: ViewController {
   }
 
   @Sendable nonisolated func retryFetchConfiguration() async throws {
-    try await handleNavigation(
-      to: .home(
-        .init(
-          account: try session.currentAccount(),
-          configuration: sessionConfigurationLoader.sessionConfiguration()
-        )
-      )
-    )
+    // same authorization gate as on activation - session state
+    // might have changed while the error screen was displayed
+    let destination: Destination = try await self.sessionDestination()
+    try await handleNavigation(to: destination)
   }
 
   private enum PendingNotice: Equatable, Sendable {

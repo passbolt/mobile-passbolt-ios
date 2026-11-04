@@ -182,6 +182,76 @@ final class NewSplashScreenViewTests: FeaturesTestCase {
     )
   }
 
+  // configuration fetch succeeds in all retry tests - only the authorization gate is verified,
+  // with a server accepting the request (e.g. unauthenticated configuration fetch)
+
+  func test_retryNavigatesToHome_whenAuthorized() async throws {
+    patch(
+      \SessionConfigurationLoader.sessionConfiguration,
+      with: always(.default)
+    )
+
+    try await verifyIfRetryTriggersNavigation(
+      NavigationToMainTabs.self
+    )
+  }
+
+  func test_retryNavigatesToMFA_whenMFAIsPending() async throws {
+    patch(
+      \Session.pendingAuthorization,
+      with: always(.mfa(Account.mock_ada, providers: [.totp]))
+    )
+    patch(
+      \SessionConfigurationLoader.sessionConfiguration,
+      with: always(.default)
+    )
+
+    try await verifyIfRetryTriggersNavigation(
+      NavigationToMFA.self
+    )
+  }
+
+  func test_retryNavigatesToAccountSelection_whenPassphraseIsPending() async throws {
+    patch(
+      \Session.pendingAuthorization,
+      with: always(.passphrase(Account.mock_ada))
+    )
+    patch(
+      \SessionConfigurationLoader.sessionConfiguration,
+      with: always(.default)
+    )
+    patch(
+      \NavigationToAuthorization.mockPerform,
+      with: always(self.mockExecuted())
+    )
+
+    try await verifyIfRetryTriggersNavigation(
+      NavigationToAccountSelection.self,
+      mocksTriggered: 2
+    )
+  }
+
+  func test_retryNavigatesToAccountSelection_whenSessionAccountDiffersFromRequested() async throws {
+    patch(
+      \Session.currentAccount,
+      with: always(Account.mock_ada)
+    )
+    patch(
+      \SessionConfigurationLoader.sessionConfiguration,
+      with: always(.default)
+    )
+    patch(
+      \NavigationToAuthorization.mockPerform,
+      with: always(self.mockExecuted())
+    )
+
+    try await verifyIfRetryTriggersNavigation(
+      NavigationToAccountSelection.self,
+      with: Account.mock_frances,
+      mocksTriggered: 2
+    )
+  }
+
   func test_presentsDrawer_whenDeprecationNoticeIsPending() async throws {
     patch(
       \DeprecationCheck.pendingNotice,
@@ -546,6 +616,29 @@ final class NewSplashScreenViewTests: FeaturesTestCase {
       line: line
     ) { @MainActor feature in
       await feature.activate()
+    }
+  }
+
+  private func verifyIfRetryTriggersNavigation<N>(
+    _: NavigationTo<N>.Type = NavigationTo<N>.self,
+    with context: SplashScreenViewController.Context = .none,
+    mocksTriggered: UInt = 1,
+    file: StaticString = #file,
+    line: UInt = #line,
+  ) async throws where N: NavigationDestination {
+    patch(
+      \NavigationTo<N>.mockPerform,
+      with: always(self.mockExecuted())
+    )
+
+    await withInstance(
+      of: SplashScreenViewController.self,
+      context: context,
+      mockExecuted: mocksTriggered,
+      file: file,
+      line: line
+    ) { @MainActor feature in
+      try? await feature.retryFetchConfiguration()
     }
   }
 }
