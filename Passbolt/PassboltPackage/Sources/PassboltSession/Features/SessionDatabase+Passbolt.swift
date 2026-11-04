@@ -68,6 +68,17 @@ extension SessionDatabase {
       guard let account: Account = sessionState.account()
       else { return .none }
 
+      // Local database stays closed while MFA is pending, both at sign in
+      // and when MFA is requested again during the session. Connection is
+      // reopened on the session update emitted after MFA is provided.
+      switch sessionState.pendingAuthorization() {
+      case .mfa, .passphraseWithMFA:
+        return .none
+
+      case .passphrase, .none:
+        break  // passphrase is awaited below
+      }
+
       do {
         // The passphrase is no longer the database key, but it is still awaited here on
         // purpose: opening the local database stays gated on an authorized session.

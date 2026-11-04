@@ -43,6 +43,10 @@ final class SessionDatabaseTests: LoadableFeatureTestCase<SessionDatabase>, @unc
       with: Updates().asAnyUpdatable()
     )
     use(SessionState.placeholder)
+    patch(
+      \SessionState.pendingAuthorization,
+      with: always(.none)
+    )
     use(SessionStateEnsurance.placeholder)
     use(DatabaseAccess.placeholder)
   }
@@ -136,6 +140,122 @@ final class SessionDatabaseTests: LoadableFeatureTestCase<SessionDatabase>, @unc
     }
 
     self.account = Optional<Account>.none
+    sessionUpdates.update()
+    withTestedInstanceThrows(DatabaseConnectionClosed.self) { (testedInstance: SessionDatabase) in
+      try await testedInstance.connection()
+    }
+  }
+
+  func test_connection_throws_whenMFAIsPending() {
+    patch(
+      \SessionState.account,
+      with: always(.mock_ada)
+    )
+    patch(
+      \SessionState.pendingAuthorization,
+      with: always(.mfa(for: .mock_ada, providers: [.totp]))
+    )
+    patch(
+      \SessionStateEnsurance.passphrase,
+      with: always("passphrase")
+    )
+    patch(
+      \DatabaseAccess.openConnection,
+      with: always(.placeholder)
+    )
+
+    withTestedInstanceThrows(DatabaseConnectionClosed.self) { (testedInstance: SessionDatabase) in
+      try await testedInstance.connection()
+    }
+  }
+
+  func test_connection_throws_whenPassphraseWithMFAIsPending() {
+    patch(
+      \SessionState.account,
+      with: always(.mock_ada)
+    )
+    patch(
+      \SessionState.pendingAuthorization,
+      with: always(.passphraseWithMFA(for: .mock_ada, providers: [.totp]))
+    )
+    patch(
+      \SessionStateEnsurance.passphrase,
+      with: always("passphrase")
+    )
+    patch(
+      \DatabaseAccess.openConnection,
+      with: always(.placeholder)
+    )
+
+    withTestedInstanceThrows(DatabaseConnectionClosed.self) { (testedInstance: SessionDatabase) in
+      try await testedInstance.connection()
+    }
+  }
+
+  func test_connection_returnsSome_afterMFAIsProvided() {
+    let sessionUpdates: Updates = .init()
+    patch(
+      \Session.updates,
+      with: sessionUpdates.asAnyUpdatable()
+    )
+    patch(
+      \SessionState.account,
+      with: always(.mock_ada)
+    )
+    patch(
+      \SessionState.pendingAuthorization,
+      with: always(self.pendingAuthorization)
+    )
+    patch(
+      \SessionStateEnsurance.passphrase,
+      with: always("passphrase")
+    )
+    patch(
+      \DatabaseAccess.openConnection,
+      with: always(.placeholder)
+    )
+
+    self.pendingAuthorization = SessionState.PendingAuthorization.mfa(for: .mock_ada, providers: [.totp])
+    withTestedInstanceThrows(DatabaseConnectionClosed.self) { (testedInstance: SessionDatabase) in
+      try await testedInstance.connection()
+    }
+
+    self.pendingAuthorization = Optional<SessionState.PendingAuthorization>.none
+    sessionUpdates.update()
+    withTestedInstanceReturnsSome { (testedInstance: SessionDatabase) in
+      try await testedInstance.connection()
+    }
+  }
+
+  func test_connection_throws_whenMFAIsRequestedMidSession() {
+    let sessionUpdates: Updates = .init()
+    patch(
+      \Session.updates,
+      with: sessionUpdates.asAnyUpdatable()
+    )
+    patch(
+      \SessionState.account,
+      with: always(.mock_ada)
+    )
+    patch(
+      \SessionState.pendingAuthorization,
+      with: always(self.pendingAuthorization)
+    )
+    patch(
+      \SessionStateEnsurance.passphrase,
+      with: always("passphrase")
+    )
+    patch(
+      \DatabaseAccess.openConnection,
+      with: always(.placeholder)
+    )
+
+    self.pendingAuthorization = Optional<SessionState.PendingAuthorization>.none
+    withTestedInstanceReturnsSome { (testedInstance: SessionDatabase) in
+      try await testedInstance.connection()
+    }
+
+    self.pendingAuthorization = SessionState.PendingAuthorization.mfa(for: .mock_ada, providers: [.totp])
     sessionUpdates.update()
     withTestedInstanceThrows(DatabaseConnectionClosed.self) { (testedInstance: SessionDatabase) in
       try await testedInstance.connection()
