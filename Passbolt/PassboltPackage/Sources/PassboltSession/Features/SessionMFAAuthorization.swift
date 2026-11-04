@@ -158,7 +158,21 @@ extension SessionMFAAuthorization {
             account.localID,
             mfaToken.rawValue
           )
-      }  // else NOP
+      }
+      else {
+        // device is no longer remembered, token stored earlier must not be used
+        do {
+          try accountMFATokenStorage
+            .deleteAccountMFAToken(account.localID)
+        }
+        catch {
+          // MFA is already provided, failing to delete
+          // the stored token can't block the sign in
+          error.logged(
+            info: .message("Failed to delete stored MFA token!")
+          )
+        }
+      }
     }
 
     @SessionActor func authorizeMFA(

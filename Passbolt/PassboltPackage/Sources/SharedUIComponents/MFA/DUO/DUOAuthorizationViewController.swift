@@ -62,17 +62,18 @@ extension DUOAuthorizationViewController {
     do {
       let response: DUOAuthorizationPromptNetworkOperationResult = try await self.duoAuthorizationNetworkOperation()
 
-      self.viewState.update(
-        \.request,
-        to: .init(
-          url: response.authorizationURL,
-          token: response.stateID
-        )
-      )
-
       let tokens: (code: String, duoToken: String, passboltToken: String) =
-        try await future { [finishAuthorization] (fulfill: @escaping FinishAuthorization) in
+        try await future { [finishAuthorization, viewState] (fulfill: @escaping FinishAuthorization) in
+          // completion is registered before presenting the request,
+          // tokens received right after presenting can't be lost
           finishAuthorization.set(fulfill)
+          viewState.update(
+            \.request,
+            to: .init(
+              url: response.authorizationURL,
+              token: response.stateID
+            )
+          )
         }
       self.finishAuthorization.set(.none)
       self.viewState.update(\.request, to: .none)
@@ -83,7 +84,9 @@ extension DUOAuthorizationViewController {
           duoCode: tokens.code,  // duoCode
           duoToken: tokens.duoToken,  // duoToken
           passboltToken: tokens.passboltToken,  // passboltToken
-          rememberDevice: true
+          // server issues only a session bound token for Duo,
+          // there is nothing worth storing on the device
+          rememberDevice: false
         )
       )
     }

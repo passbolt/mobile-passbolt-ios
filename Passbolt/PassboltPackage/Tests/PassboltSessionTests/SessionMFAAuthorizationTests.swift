@@ -42,6 +42,36 @@ final class SessionMFAAuthorizationTests: LoadableFeatureTestCase<SessionMFAAuth
     use(WebauthnDelegatedCallbackNetworkOperation.placeholder)
     use(ServerRSAPublicKeyFetchNetworkOperation.placeholder)
     use(YubiKey.placeholder)
+    patch(
+      \AccountMFATokenStorage.deleteAccountMFAToken,
+      with: always(Void())
+    )
+  }
+
+  func test_authorizeMFA_totp_deletesStoredToken_whenNotRememberingDevice() {
+    patch(
+      \SessionState.account,
+      with: always(.mock_ada)
+    )
+    patch(
+      \TOTPAuthorizationNetworkOperation.execute,
+      with: always(.init(mfaToken: "token"))
+    )
+    patch(
+      \SessionLocking.ensureLocking,
+      with: always(Void())
+    )
+    patch(
+      \SessionState.mfaProvided,
+      with: always(Void())
+    )
+    patch(
+      \AccountMFATokenStorage.deleteAccountMFAToken,
+      with: always(self.executed())
+    )
+    withTestedInstanceExecuted { (testedInstance: SessionMFAAuthorization) in
+      try await testedInstance.authorizeMFA(.totp(.mock_ada, code: "totp", rememberDevice: false))
+    }
   }
 
   func test_authorizeMFA_totp_throws_withoutSession() {
