@@ -25,8 +25,11 @@ import class AuthenticationServices.ASCredentialProviderViewController
 import protocol AuthenticationServices.ASCredentialRequest
 import class AuthenticationServices.ASCredentialServiceIdentifier
 import struct AuthenticationServices.ASExtensionError
+import class AuthenticationServices.ASPasskeyCredentialRequest
+import class AuthenticationServices.ASPasskeyCredentialRequestParameters
 import Commons
 import Foundation.NSCoder
+import PassboltExtension
 import UIKit
 
 @objc(RootViewController)
@@ -77,6 +80,41 @@ import UIKit
       .prepareCredentialList()
   }
 
+  /// User picked Passbolt in the passkey sheet without a specific passkey.
+  @MainActor override internal func prepareCredentialList(
+    for serviceIdentifiers: Array<ASCredentialServiceIdentifier>,
+    requestParameters: ASPasskeyCredentialRequestParameters
+  ) {
+    guard let applicationExtension: ApplicationExtension = self.applicationExtension
+    else { return }
+    applicationExtension
+      .requestSuggestions(for: serviceIdentifiers)
+    applicationExtension
+      .requestPasskey(.assertion(.init(requestParameters)))
+    applicationExtension
+      .prepareCredentialList()
+  }
+
+  /// Relying party asked to create a passkey in Passbolt.
+  @MainActor override internal func prepareInterface(
+    forPasskeyRegistration registrationRequest: any ASCredentialRequest
+  ) {
+    guard
+      let applicationExtension: ApplicationExtension = self.applicationExtension,
+      let passkeyRequest: ASPasskeyCredentialRequest = registrationRequest as? ASPasskeyCredentialRequest,
+      let request: PasskeyRegistrationRequest = .init(passkeyRequest),
+      request.acceptsES256
+    else {
+      return self.extensionContext.cancelRequest(withError: ASExtensionError(.failed))
+    }
+    applicationExtension
+      .requestSuggestions(for: [passkeyRequest.credentialIdentity.serviceIdentifier])
+    applicationExtension
+      .requestPasskey(.registration(request))
+    applicationExtension
+      .prepareCredentialList()
+  }
+
   @MainActor override internal func provideCredentialWithoutUserInteraction(
     for credentialRequest: any ASCredentialRequest
   ) {
@@ -92,13 +130,31 @@ import UIKit
     guard let applicationExtension: ApplicationExtension = self.applicationExtension
     else { return }
     let serviceIdentifier: ASCredentialServiceIdentifier = credentialRequest.credentialIdentity.serviceIdentifier
-    if #available(iOS 18.0, *), credentialRequest.type == .oneTimeCode {
+    let recordIdentifier: String? = credentialRequest.credentialIdentity.recordIdentifier
+    if let passkeyRequest: ASPasskeyCredentialRequest = credentialRequest as? ASPasskeyCredentialRequest {
+      guard let request: PasskeyAssertionRequest = .init(passkeyRequest)
+      else {
+        return self.extensionContext.cancelRequest(withError: ASExtensionError(.failed))
+      }
       applicationExtension
-        .requestSuggestions(for: [serviceIdentifier], credentialKind: .oneTimeCode)
+        .requestSuggestions(for: [serviceIdentifier])
+      applicationExtension
+        .requestPasskey(.assertion(request))
+    }
+    else if #available(iOS 18.0, *), credentialRequest.type == .oneTimeCode {
+      applicationExtension
+        .requestSuggestions(
+          for: [serviceIdentifier],
+          credentialKind: .oneTimeCode,
+          pickedRecordIdentifier: recordIdentifier
+        )
     }
     else {
       applicationExtension
-        .requestSuggestions(for: [serviceIdentifier])
+        .requestSuggestions(
+          for: [serviceIdentifier],
+          pickedRecordIdentifier: recordIdentifier
+        )
     }
     applicationExtension
       .prepareCredentialList()

@@ -23,7 +23,9 @@
 
 import Commons
 
+import struct Foundation.Data
 import struct Foundation.Date
+import class Foundation.JSONDecoder
 
 public struct ResourceDTO: Sendable {
 
@@ -290,6 +292,17 @@ extension ResourceDTO: Decodable {
     if let description = self.metadata?.description {
       resource.meta.description = .string(description)
     }
+    // Passkey attributes exist only in the decrypted metadata JSON, the required ones would fail validation otherwise
+    if resourceType.specification.slug == .v5Passkey,
+      let metadataData: Data = self.metadata?.data,
+      let metadataJSON: JSON = try? JSONDecoder.default.decode(JSON.self, from: metadataData)
+    {
+      resource.meta.rp_id = metadataJSON.rp_id
+      resource.meta.credential_id = metadataJSON.credential_id
+      resource.meta.user_handle = metadataJSON.user_handle
+      resource.meta.rp_name = metadataJSON.rp_name
+      resource.meta.user_display_name = metadataJSON.user_display_name
+    }  // else no type specific metadata
 
     do {
       // Validate field based on type

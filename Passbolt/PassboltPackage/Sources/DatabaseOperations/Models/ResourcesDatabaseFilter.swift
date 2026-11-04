@@ -43,6 +43,9 @@ public struct ResourcesDatabaseFilter {
   public var includedTypeSlugs: Set<ResourceSpecification.Slug>
   // excluded resource types search (AND) - empty ignores this parameter
   public var excludedTypeSlugs: Set<ResourceSpecification.Slug>
+  // included resources search (AND) - none ignores this parameter,
+  // empty matches no resources
+  public var includedResourceIDs: Set<Resource.ID>?
   // included permissions search (AND) - empty ignores this parameter
   public var permissions: Set<Permission>
   // included tags search (AND) - matches when any of tags matches,
@@ -68,6 +71,7 @@ public struct ResourcesDatabaseFilter {
     favoriteOnly: Bool = false,
     includedTypeSlugs: Set<ResourceSpecification.Slug> = .init(),
     excludedTypeSlugs: Set<ResourceSpecification.Slug> = .init(),
+    includedResourceIDs: Set<Resource.ID>? = .none,
     permissions: Set<Permission> = .init(),
     tags: Set<ResourceTag.ID> = .init(),
     userGroups: Set<UserGroup.ID> = .init(),
@@ -85,6 +89,7 @@ public struct ResourcesDatabaseFilter {
     self.favoriteOnly = favoriteOnly
     self.includedTypeSlugs = includedTypeSlugs
     self.excludedTypeSlugs = excludedTypeSlugs
+    self.includedResourceIDs = includedResourceIDs
     self.permissions = permissions
     self.tags = tags
     self.userGroups = userGroups

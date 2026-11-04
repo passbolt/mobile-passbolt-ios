@@ -384,6 +384,20 @@ internal struct ResourceDetailsView: ControlledView {
             )
             .accessibilityIdentifier("text.value.\(fieldModel.name.string())")
 
+        case .selectable(let value):
+          Text(value)
+            .text(
+              .leading,
+              lines: .none,
+              font: .inter(
+                ofSize: 14,
+                weight: .regular
+              ),
+              color: .passboltSecondaryText
+            )
+            .textSelection(.enabled)
+            .accessibilityIdentifier("text.value.\(fieldModel.name.string())")
+
         case .encrypted:
           Text("••••••••")
             .text(
@@ -538,6 +552,15 @@ internal struct ResourceDetailsView_Previews: PreviewProvider {
     await createSnapshotPreview(
       ResourceDetailsView.self,
       with: Resource.ID()
+    )
+    .wrapInNavigationStack()
+  }
+
+  internal static func makePasskeySnapshotPreview() async -> some View {
+    await createSnapshotPreview(
+      ResourceDetailsView.self,
+      with: Resource.ID(),
+      using: ResourceDetailsViewController.passkeyPreviewDependencies
     )
     .wrapInNavigationStack()
   }

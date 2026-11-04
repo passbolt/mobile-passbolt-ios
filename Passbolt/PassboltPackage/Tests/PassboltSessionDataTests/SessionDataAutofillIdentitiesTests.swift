@@ -91,6 +91,10 @@ final class SessionDataAutofillIdentitiesTests: FeaturesTestCase {
       \OSCredentialIdentityStore.replaceIdentities,
       with: always(Void())
     )
+    patch(
+      \PasskeysFetchDatabaseOperation.execute,
+      with: always([])
+    )
   }
 
   func test_refreshIfNeeded_registersIdentities_forResourcesWithHost() async throws {
@@ -124,12 +128,20 @@ final class SessionDataAutofillIdentitiesTests: FeaturesTestCase {
         .oneTimeCode(
           domain: "sub.example.com",
           label: "With scheme",
-          recordIdentifier: Resource.ID.mock_1.rawValue.rawValue.uuidString.lowercased()
+          recordIdentifier: CredentialRecordIdentifier(
+            accountID: Account.mock_ada.localID,
+            resourceID: .mock_1
+          )
+          .rawValue
         ),
         .oneTimeCode(
           domain: "example.org",
           label: "Without scheme",
-          recordIdentifier: Resource.ID.mock_2.rawValue.rawValue.uuidString.lowercased()
+          recordIdentifier: CredentialRecordIdentifier(
+            accountID: Account.mock_ada.localID,
+            resourceID: .mock_2
+          )
+          .rawValue
         ),
       ],
       "Only resources with a host in their URL are registered, a missing scheme is accepted"
@@ -174,12 +186,20 @@ final class SessionDataAutofillIdentitiesTests: FeaturesTestCase {
         .oneTimeCode(
           domain: "example.com",
           label: "Multiple URIs",
-          recordIdentifier: Resource.ID.mock_1.rawValue.rawValue.uuidString.lowercased()
+          recordIdentifier: CredentialRecordIdentifier(
+            accountID: Account.mock_ada.localID,
+            resourceID: .mock_1
+          )
+          .rawValue
         ),
         .oneTimeCode(
           domain: "accounts.example.org",
           label: "Multiple URIs",
-          recordIdentifier: Resource.ID.mock_1.rawValue.rawValue.uuidString.lowercased()
+          recordIdentifier: CredentialRecordIdentifier(
+            accountID: Account.mock_ada.localID,
+            resourceID: .mock_1
+          )
+          .rawValue
         ),
       ],
       "Each distinct domain is registered once regardless of case, URIs without a host are skipped"
@@ -187,12 +207,12 @@ final class SessionDataAutofillIdentitiesTests: FeaturesTestCase {
   }
 
   func test_refreshIfNeeded_fetchesOnlyTOTPResources_forIdentities() async throws {
-    let requestedTypes: CriticalState<Set<ResourceSpecification.Slug>?> = .init(.none)
+    let requestedTypes: CriticalState<Array<Set<ResourceSpecification.Slug>?>> = .init(.init())
     patch(
       \ResourcesListFetchDatabaseOperation.execute,
       with: { (filter: ResourcesDatabaseFilter) -> Array<ResourceListItemDSV> in
-        requestedTypes.access { (types: inout Set<ResourceSpecification.Slug>?) in
-          types = filter.includedTypeSlugs
+        requestedTypes.access { (types: inout Array<Set<ResourceSpecification.Slug>?>) in
+          types.append(filter.includedTypeSlugs)
         }
         return []
       }
@@ -201,7 +221,197 @@ final class SessionDataAutofillIdentitiesTests: FeaturesTestCase {
     let feature: SessionData = try self.testedInstance()
     try await feature.refreshIfNeeded()
 
-    XCTAssertEqual(requestedTypes.get(\.self), ResourceSpecification.Slug.allTOTPTypes)
+    // the initial refresh started on load may run separately, so identities can be refreshed more than once
+    XCTAssertFalse(requestedTypes.get(\.self).isEmpty)
+    // passkeys come from their own query
+    XCTAssertTrue(
+      requestedTypes.get(\.self)
+        .allSatisfy { (types: Set<ResourceSpecification.Slug>?) -> Bool in
+          types == ResourceSpecification.Slug.allTOTPTypes
+        }
+    )
+  }
+
+  func test_refreshIfNeeded_registersPasskeyIdentities_afterOneTimeCodes() async throws {
+    patch(
+      \ResourcesListFetchDatabaseOperation.execute,
+      with: always([.mockTOTP(id: .mock_1, name: "TOTP", uris: ["https://example.com"])])
+    )
+    patch(
+      \PasskeysFetchDatabaseOperation.execute,
+      with: always(
+        [
+          PasskeyCredentialDSV(
+            resourceID: .mock_2,
+            name: "webauthn.io",
+            passkey: .init(
+              relyingPartyID: "webauthn.io",
+              credentialID: Data([0x01, 0x02]),
+              userHandle: Data([0xFB, 0xFF]),
+              userName: "alice"
+            )
+          )
+        ]
+      )
+    )
+    let registered: CriticalState<Array<OSCredentialIdentityStore.CredentialIdentity>?> = .init(.none)
+    patch(
+      \OSCredentialIdentityStore.replaceIdentities,
+      with: { (identities: Array<OSCredentialIdentityStore.CredentialIdentity>) in
+        registered.access { (stored: inout Array<OSCredentialIdentityStore.CredentialIdentity>?) in
+          stored = identities
+        }
+      }
+    )
+
+    let feature: SessionData = try self.testedInstance()
+    try await feature.refreshIfNeeded()
+
+    XCTAssertEqual(
+      registered.get(\.self),
+      [
+        .oneTimeCode(
+          domain: "example.com",
+          label: "TOTP",
+          recordIdentifier: CredentialRecordIdentifier(
+            accountID: Account.mock_ada.localID,
+            resourceID: .mock_1
+          )
+          .rawValue
+        ),
+        .passkey(
+          relyingPartyID: "webauthn.io",
+          userName: "alice",
+          credentialID: Data([0x01, 0x02]),
+          userHandle: Data([0xFB, 0xFF]),
+          recordIdentifier: CredentialRecordIdentifier(
+            accountID: Account.mock_ada.localID,
+            resourceID: .mock_2
+          )
+          .rawValue
+        ),
+      ],
+      "One-time codes and passkeys are registered together in one replacement"
+    )
+  }
+
+  func test_refreshIfNeeded_skipsPasskeyIdentities_ofOwnPassboltServer() async throws {
+    patch(
+      \PasskeysFetchDatabaseOperation.execute,
+      with: always(
+        [
+          PasskeyCredentialDSV(
+            resourceID: .mock_1,
+            name: "passbolt.com",
+            passkey: .init(
+              relyingPartyID: "PASSBOLT.com",
+              credentialID: Data([0x01]),
+              userHandle: Data([0xFB]),
+              userName: "ada"
+            )
+          ),
+          PasskeyCredentialDSV(
+            resourceID: .mock_2,
+            name: "webauthn.io",
+            passkey: .init(
+              relyingPartyID: "webauthn.io",
+              credentialID: Data([0x02]),
+              userHandle: Data([0xFF]),
+              userName: "alice"
+            )
+          ),
+        ]
+      )
+    )
+    let registered: CriticalState<Array<OSCredentialIdentityStore.CredentialIdentity>?> = .init(.none)
+    patch(
+      \OSCredentialIdentityStore.replaceIdentities,
+      with: { (identities: Array<OSCredentialIdentityStore.CredentialIdentity>) in
+        registered.access { (stored: inout Array<OSCredentialIdentityStore.CredentialIdentity>?) in
+          stored = identities
+        }
+      }
+    )
+
+    let feature: SessionData = try self.testedInstance()
+    try await feature.refreshIfNeeded()
+
+    XCTAssertEqual(
+      registered.get(\.self),
+      [
+        .passkey(
+          relyingPartyID: "webauthn.io",
+          userName: "alice",
+          credentialID: Data([0x02]),
+          userHandle: Data([0xFF]),
+          recordIdentifier: CredentialRecordIdentifier(
+            accountID: Account.mock_ada.localID,
+            resourceID: .mock_2
+          )
+          .rawValue
+        )
+      ],
+      "Signing is refused for the Passbolt server, so its passkeys are not offered in the system sheet"
+    )
+  }
+
+  func test_refreshIfNeeded_doesNotReplaceIdentities_whenFetchingPasskeysFails() async throws {
+    patch(
+      \ResourcesListFetchDatabaseOperation.execute,
+      with: always([.mockTOTP(id: .mock_1, name: "TOTP", uris: ["https://example.com"])])
+    )
+    patch(
+      \PasskeysFetchDatabaseOperation.execute,
+      with: alwaysThrow(MockIssue.error())
+    )
+    patch(
+      \OSCredentialIdentityStore.replaceIdentities,
+      with: { (_: Array<OSCredentialIdentityStore.CredentialIdentity>) in
+        XCTFail("Replacing without passkeys would remove them from the store")
+      }
+    )
+
+    let feature: SessionData = try self.testedInstance()
+    try await feature.refreshIfNeeded()
+  }
+
+  func test_updateResource_registersIdentities_ofUpdatedData() async throws {
+    patch(
+      \ResourceUpdater.updateResource,
+      with: always(Void())
+    )
+    patch(
+      \PasskeysFetchDatabaseOperation.execute,
+      with: always(
+        [
+          PasskeyCredentialDSV(
+            resourceID: .mock_2,
+            name: "webauthn.io",
+            passkey: .init(
+              relyingPartyID: "webauthn.io",
+              credentialID: Data([0x01, 0x02]),
+              userHandle: Data([0xFB, 0xFF]),
+              userName: "alice"
+            )
+          )
+        ]
+      )
+    )
+    let registered: CriticalState<Array<OSCredentialIdentityStore.CredentialIdentity>?> = .init(.none)
+    patch(
+      \OSCredentialIdentityStore.replaceIdentities,
+      with: { (identities: Array<OSCredentialIdentityStore.CredentialIdentity>) in
+        registered.access { (stored: inout Array<OSCredentialIdentityStore.CredentialIdentity>?) in
+          stored = identities
+        }
+      }
+    )
+
+    let feature: SessionData = try self.testedInstance()
+    try await feature.updateResource(.mock_1)
+
+    // a newly registered passkey is suggested without waiting for a full refresh
+    XCTAssertEqual(registered.get(\.self)?.count, 1)
   }
 
   func test_refreshIfNeeded_doesNotRegisterIdentities_whenResourcesRefreshFails() async throws {

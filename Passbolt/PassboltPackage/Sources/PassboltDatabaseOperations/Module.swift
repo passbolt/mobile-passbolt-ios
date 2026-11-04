@@ -64,5 +64,6 @@ extension FeaturesRegistry {
     self.usePassboltResourcesFetchModificationDateDatabaseOperation()
     self.usePassboltResourceStorePermissionsDatabaseOperation()
     self.usePassboltResourceUpdateFolderDatabaseOperation()
+    self.usePassboltPasskeysFetchDatabaseOperation()
   }
 }

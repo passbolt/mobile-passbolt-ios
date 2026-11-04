@@ -134,26 +134,69 @@ extension ResourcesListViewController.Callbacks {
     let autofillContext: AutofillExtensionContext = features.instance()
     let requestedServiceIdentifiers: Array<AutofillExtensionContext.ServiceIdentifier> =
       autofillContext.requestedServiceIdentifiers()
+    let passkeyAssertion: PasskeyAssertionParameters? = autofillContext.listedPasskeyAssertion()
     let requestedCredentialKind: AutofillExtensionContext.CredentialKind =
       autofillContext.requestedCredentialKind()
 
     @Sendable @MainActor func selectResource(
       _ resourceID: Resource.ID
     ) async throws {
-      let features: Features = try features.branch(
-        scope: ResourceScope.self,
-        context: resourceID
-      )
-      let resourceController: ResourceController = try features.instance()
-      try await resourceController.fetchSecretIfNeeded(force: true)
-      let resource: Resource = try await resourceController.state.value
+      if passkeyAssertion != .none {
+        // the secret is fetched to sign, never filled
+        try await autofillContext.completePasskeyAssertion(with: resourceID, using: features)
+      }
+      else {
+        let features: Features = try features.branch(
+          scope: ResourceScope.self,
+          context: resourceID
+        )
+        let resourceController: ResourceController = try features.instance()
+        try await resourceController.fetchSecretIfNeeded(force: true)
+        let resource: Resource = try await resourceController.state.value
 
-      try autofillContext.complete(with: resource, using: features)
+        try autofillContext.complete(with: resource, using: features)
+      }
+    }
+
+    @Sendable func createResource() async throws {
+      let resourceEditPreparation: ResourceEditPreparation = try await features.instance()
+      let metadataSettingsService: MetadataSettingsService = try await features.instance()
+      let typesSettings: MetadataTypesSettings = metadataSettingsService.typesSettings()
+      let resourceTypeSlug: ResourceSpecification.Slug =
+        requestedCredentialKind == .oneTimeCode
+        ? typesSettings.defaultTOTPResourceTypeSlug
+        : typesSettings.defaultResourceTypeSlug
+
+      let editingContext: ResourceEditingContext = try await resourceEditPreparation.prepareNew(
+        resourceTypeSlug,
+        .none,
+        requestedServiceIdentifiers.first.map { URLString(rawValue: $0.rawValue) }
+      )
+      let navigationToResourceEdit: NavigationToResourceEdit = try await features.instance()
+
+      await navigationToResourceEdit
+        .performCatching(
+          context: .init(
+            editingContext: editingContext,
+            success: { (resource: Resource) in
+              guard let resourceId: Resource.ID = resource.id
+              else {
+                return
+              }
+              await consumingErrors {
+                try await selectResource(resourceId)
+              }
+            }
+          )
+        )
     }
 
     return
       .init(
-        suggestionFilter: { requestedServiceIdentifiers.matches($0) },
+        // every listed passkey can sign, suggesting them would repeat the whole list
+        suggestionFilter: { (resource: ResourceListItemDSV) -> Bool in
+          passkeyAssertion == .none && requestedServiceIdentifiers.matches(resource)
+        },
         onClose: {
           await autofillContext.cancelAndCloseExtension()
         },
@@ -166,41 +209,12 @@ extension ResourcesListViewController.Callbacks {
           let session: Session = try await features.instance()
           await session.close(.none)
         },
-        createResource: {
-          let resourceEditPreparation: ResourceEditPreparation = try await features.instance()
-          let metadataSettingsService: MetadataSettingsService = try await features.instance()
-          let typesSettings: MetadataTypesSettings = metadataSettingsService.typesSettings()
-          let resourceTypeSlug: ResourceSpecification.Slug =
-            requestedCredentialKind == .oneTimeCode
-            ? typesSettings.defaultTOTPResourceTypeSlug
-            : typesSettings.defaultResourceTypeSlug
-
-          let editingContext: ResourceEditingContext = try await resourceEditPreparation.prepareNew(
-            resourceTypeSlug,
-            .none,
-            requestedServiceIdentifiers.first.map { URLString(rawValue: $0.rawValue) }
-          )
-          let navigationToResourceEdit: NavigationToResourceEdit = try await features.instance()
-
-          await navigationToResourceEdit
-            .performCatching(
-              context: .init(
-                editingContext: editingContext,
-                success: { (resource: Resource) in
-                  guard let resourceId: Resource.ID = resource.id
-                  else {
-                    return
-                  }
-                  await consumingErrors {
-                    try await selectResource(resourceId)
-                  }
-                }
-              )
-            )
-        },
+        // passkeys are created only by relying parties
+        createResource: passkeyAssertion == .none ? createResource : .none,
         selectResource: selectResource(_:),
         backAction: allowBack ? { @Sendable in } : .none,
-        oneTimeCodeMode: requestedCredentialKind == .oneTimeCode
+        oneTimeCodeMode: requestedCredentialKind == .oneTimeCode,
+        passkeyAssertion: passkeyAssertion
       )
   }
 }

@@ -411,6 +411,15 @@ extension ResourcesListFetchDatabaseOperation {
       /* NOP */
     }
 
+    if let includedResourceIDs: Set<Resource.ID> = input.includedResourceIDs {
+      // an empty set matches no resources
+      statement.append("AND resources.id")
+      statement.append(in: includedResourceIDs)
+    }
+    else {
+      /* NOP */
+    }
+
     // since we cannot use array in query directly
     // we are preparing it manually as argument for each element
     if input.permissions.count > 1 {

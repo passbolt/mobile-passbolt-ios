@@ -66,6 +66,7 @@ public final class ResourcesListViewController: ViewController {
 
     var baseFilter: ResourcesFilter = context.baseFilter
     baseFilter.otpOnly = baseFilter.otpOnly || context.callbacks.oneTimeCodeMode
+    baseFilter.passkeyAssertion = baseFilter.passkeyAssertion ?? context.callbacks.passkeyAssertion
     self.contentController = try features.instance(
       context: .init(
         baseFilter: baseFilter,
@@ -111,23 +112,27 @@ extension ResourcesListViewController {
     internal let onClose: (@Sendable () async -> Void)?
     internal let onPresentationMenuTap: @Sendable () async throws -> Void
     internal let onAvatarTap: @Sendable () async throws -> Void
-    internal let createResource: @Sendable () async throws -> Void
+    /// None hides the add button.
+    internal let createResource: (@Sendable () async throws -> Void)?
     internal let selectResource: @Sendable (Resource.ID) async throws -> Void
     internal let contextualMenuAction: (@Sendable (Resource.ID) async throws -> Void)?
     internal let backAction: (@Sendable () async throws -> Void)?
     /// Lists only TOTP resources, showing their one-time codes.
     internal let oneTimeCodeMode: Bool
+    /// Lists only passkeys able to sign the assertion, picked to sign in with them.
+    internal let passkeyAssertion: PasskeyAssertionParameters?
 
     public init(
       suggestionFilter: (@Sendable (ResourceListItemDSV) -> Bool)? = nil,
       onClose: (@Sendable () async -> Void)? = nil,
       onPresentationMenuTap: @Sendable @escaping () async throws -> Void,
       onAvatarTap: @Sendable @escaping () async throws -> Void,
-      createResource: @Sendable @escaping () async throws -> Void,
+      createResource: (@Sendable () async throws -> Void)?,
       selectResource: @Sendable @escaping (Resource.ID) async throws -> Void,
       contextualMenuAction: (@Sendable (Resource.ID) async throws -> Void)? = .none,
       backAction: (@Sendable () async throws -> Void)?,
-      oneTimeCodeMode: Bool = false
+      oneTimeCodeMode: Bool = false,
+      passkeyAssertion: PasskeyAssertionParameters? = .none
     ) {
       self.suggestionFilter = suggestionFilter
       self.onClose = onClose
@@ -138,6 +143,7 @@ extension ResourcesListViewController {
       self.contextualMenuAction = contextualMenuAction
       self.backAction = backAction
       self.oneTimeCodeMode = oneTimeCodeMode
+      self.passkeyAssertion = passkeyAssertion
     }
   }
 

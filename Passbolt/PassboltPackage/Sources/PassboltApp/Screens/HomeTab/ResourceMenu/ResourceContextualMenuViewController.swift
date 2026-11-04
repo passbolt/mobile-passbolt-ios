@@ -348,10 +348,14 @@ extension ResourceContextualMenuViewController {
 
   private func delete() async {
     await consumingErrors {
+      let resource: Resource = try await self.resourceController.state.value
       try await self.navigationToSelf.revert(animated: true)
       try await self.navigationToDeleteAlert.perform(
         context: .init(
-          resourceID: self.resourceID
+          resourceID: self.resourceID,
+          passkeyRelyingPartyID: resource.isPasskey
+            ? resource.meta.rp_id.stringValue ?? ""
+            : .none
         )
       )
     }

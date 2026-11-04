@@ -63,6 +63,7 @@ internal final class ResourceFolderContentViewController: ViewController {
       .requestedServiceIdentifiers()
     self.requestedServiceIdentifiers = requestedServiceIdentifiers
     let oneTimeCodeMode: Bool = self.autofillContext.requestedCredentialKind() == .oneTimeCode
+    let passkeyAssertion: PasskeyAssertionParameters? = self.autofillContext.listedPasskeyAssertion()
 
     let folderName: DisplayableString =
       context.folderDetails.map { .raw($0.name) }
@@ -103,16 +104,19 @@ internal final class ResourceFolderContentViewController: ViewController {
               folderID: context.folderDetails?.id,
               flattenContent: !text.isEmpty,
               permissions: [],
-              otpOnly: oneTimeCodeMode
+              otpOnly: oneTimeCodeMode,
+              passkeyAssertion: passkeyAssertion
             )
           }
         )
         .asAnyUpdatable(),
+        // every listed passkey can sign, suggesting them would repeat the whole list
         suggestionFilter: { (resource: ResourceListItemDSV) -> Bool in
-          requestedServiceIdentifiers.matches(resource)
+          passkeyAssertion == .none && requestedServiceIdentifiers.matches(resource)
         },
         createFolder: .none,
-        createResource: context.folderDetails?.permission != .read  // root or owned / write
+        // passkeys are created only by relying parties, resources only in root or owned / write folders
+        createResource: passkeyAssertion == .none && context.folderDetails?.permission != .read
           ? self.createResource
           : .none,
         selectFolder: { [weak self] in try await self?.selectFolder($0) },
@@ -173,6 +177,11 @@ extension ResourceFolderContentViewController {
   @Sendable internal func selectResource(
     _ resourceID: Resource.ID
   ) async throws {
+    guard self.autofillContext.listedPasskeyAssertion() == .none
+    else {
+      // the secret is fetched to sign, never filled
+      return try await self.autofillContext.completePasskeyAssertion(with: resourceID, using: self.features)
+    }
     let features: Features = try self.features.branch(
       scope: ResourceScope.self,
       context: resourceID

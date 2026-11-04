@@ -545,7 +545,7 @@ extension Resource {
         // name is required field, but can be empty.
         // it is not marked as required on UI
         self[keyPath: field.path] = .string("")
-      case .text, .longText:
+      case .text, .longText, .readOnlyText:
         if field.required {
           self[keyPath: field.path] = .string("")
         }

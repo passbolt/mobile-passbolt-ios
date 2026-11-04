@@ -21,16 +21,27 @@
 // @since         v1.0
 //
 
+import CommonModels
+import Commons
 import Crypto
 import Display
 import Features
 import PassboltExtension
 import SwiftUI
 
+import class AuthenticationServices.ASAuthorizationPlatformPublicKeyCredentialDescriptor
+import struct AuthenticationServices.ASCOSEAlgorithmIdentifier
 import class AuthenticationServices.ASCredentialProviderViewController
 import class AuthenticationServices.ASCredentialServiceIdentifier
 import struct AuthenticationServices.ASExtensionError
 import class AuthenticationServices.ASOneTimeCodeCredential
+import class AuthenticationServices.ASPasskeyAssertionCredential
+import class AuthenticationServices.ASPasskeyCredentialIdentity
+import class AuthenticationServices.ASPasskeyCredentialRequest
+import class AuthenticationServices.ASPasskeyCredentialRequestParameters
+import class AuthenticationServices.ASPasskeyRegistrationCredential
+
+import struct Foundation.Data
 
 @MainActor
 internal final class ApplicationExtension {
@@ -39,7 +50,7 @@ internal final class ApplicationExtension {
   private let features: Features
   private let requestedServiceIdentifiers:
     CriticalState<[AutofillExtensionContext.ServiceIdentifier]>
-  private let requestedCredentialKind: CriticalState<AutofillExtensionContext.CredentialKind>
+  private let request: CriticalState<AutofillExtensionContext.Request>
   private let rootViewControllerRef: WeakRef<ASCredentialProviderViewController>
   private var isInitialized: Bool = false
 
@@ -48,7 +59,7 @@ internal final class ApplicationExtension {
       CriticalState<[AutofillExtensionContext.ServiceIdentifier]> = .init(
         .init()
       )
-    let requestedCredentialKind: CriticalState<AutofillExtensionContext.CredentialKind> = .init(.password)
+    let request: CriticalState<AutofillExtensionContext.Request> = .init(.list(.password))
     let rootViewControllerRef: WeakRef<ASCredentialProviderViewController> = .init()
     rootViewControllerRef.value = rootViewController
     let features: Features = FeaturesFactory {
@@ -93,10 +104,48 @@ internal final class ApplicationExtension {
                 completionHandler: nil
               )
           },
-          completeWithError: { error in
+          completeWithPasskeyRegistration: { (result: PasskeyRegistrationResult) in
             rootViewControllerRef.value?
               .extensionContext
-              .cancelRequest(withError: error)
+              .completeRegistrationRequest(
+                using: ASPasskeyRegistrationCredential(
+                  relyingParty: result.relyingPartyID,
+                  clientDataHash: result.clientDataHash,
+                  credentialID: result.credentialID,
+                  attestationObject: result.attestationObject
+                ),
+                completionHandler: nil
+              )
+          },
+          completeWithPasskeyAssertion: { (result: PasskeyAssertionResult) in
+            rootViewControllerRef.value?
+              .extensionContext
+              .completeAssertionRequest(
+                using: ASPasskeyAssertionCredential(
+                  userHandle: result.userHandle,
+                  relyingParty: result.relyingPartyID,
+                  signature: result.signature,
+                  clientDataHash: result.clientDataHash,
+                  authenticatorData: result.authenticatorData,
+                  credentialID: result.credentialID
+                ),
+                completionHandler: nil
+              )
+          },
+          completeWithError: { (error: TheError) in
+            error.logged()
+            // the system expects errors from the AuthenticationServices domain only
+            let extensionError: ASExtensionError
+            if #available(iOS 18.0, *), error.isPasskeyExcludedCredentialMatch {
+              // the relying party receives InvalidStateError, as from any authenticator holding the credential
+              extensionError = ASExtensionError(.matchedExcludedCredential)
+            }
+            else {
+              extensionError = ASExtensionError(.failed)
+            }
+            rootViewControllerRef.value?
+              .extensionContext
+              .cancelRequest(withError: extensionError)
           },
           cancelAndCloseExtension: {
             rootViewControllerRef.value?
@@ -106,8 +155,8 @@ internal final class ApplicationExtension {
           requestedServiceIdentifiers: {
             requestedServiceIdentifiers.get(\.self)
           },
-          requestedCredentialKind: {
-            requestedCredentialKind.get(\.self)
+          request: {
+            request.get(\.self)
           }
         )
       )
@@ -125,7 +174,7 @@ internal final class ApplicationExtension {
     )
     self.features = features
     self.requestedServiceIdentifiers = requestedServiceIdentifiers
-    self.requestedCredentialKind = requestedCredentialKind
+    self.request = request
     self.rootViewControllerRef = rootViewControllerRef
   }
 }
@@ -139,9 +188,7 @@ extension ApplicationExtension {
     self.requestedServiceIdentifiers.access { identifiers in
       identifiers = .init()
     }
-    self.requestedCredentialKind.access { kind in
-      kind = .password
-    }
+    self.request.set(.list(.password))
     setupSnackBarMessages(within: rootViewController.view)
   }
 
@@ -159,12 +206,20 @@ extension ApplicationExtension {
     }
   }
 
+  /// - Parameter pickedRecordIdentifier: Record identifier of the credential picked in the QuickType bar
+  ///   or the system sheet, the list is shown when it is missing or has an unknown format.
   internal func requestSuggestions(
     for identifiers: [ASCredentialServiceIdentifier],
-    credentialKind: AutofillExtensionContext.CredentialKind = .password
+    credentialKind: AutofillExtensionContext.CredentialKind = .password,
+    pickedRecordIdentifier: String? = .none
   ) {
-    self.requestedCredentialKind.access { kind in
-      kind = credentialKind
+    if let record: CredentialRecordIdentifier = pickedRecordIdentifier.flatMap(
+      CredentialRecordIdentifier.init(rawValue:)
+    ) {
+      self.request.set(.picked(credentialKind, record))
+    }
+    else {
+      self.request.set(.list(credentialKind))
     }
     self.requestedServiceIdentifiers.access { requestedIdentifiers in
       requestedIdentifiers =
@@ -175,6 +230,13 @@ extension ApplicationExtension {
           )
         }
     }
+  }
+
+  /// Passkey requested in the system passkey sheet, replaces the request set by `requestSuggestions`.
+  internal func requestPasskey(
+    _ passkeyRequest: PasskeyRequest
+  ) {
+    self.request.set(.passkey(passkeyRequest))
   }
 
   internal func prepareCredentialList() {
@@ -197,6 +259,74 @@ extension ApplicationExtension {
         .asTheError()
         .asFatalError()
     }
+  }
+}
+
+// MARK: - Passkeys
+
+extension PasskeyRegistrationRequest {
+
+  /// Registration request of the system passkey sheet, nil when the passkey identity is incomplete.
+  internal init?(
+    _ request: ASPasskeyCredentialRequest
+  ) {
+    guard
+      let identity: ASPasskeyCredentialIdentity = request.credentialIdentity as? ASPasskeyCredentialIdentity,
+      !identity.relyingPartyIdentifier.isEmpty,
+      !identity.userHandle.isEmpty
+    else { return nil }
+    let excludedCredentialIDs: Array<Data>
+    if #available(iOS 18.0, *) {
+      excludedCredentialIDs = (request.excludedCredentials ?? .init())
+        .map { (descriptor: ASAuthorizationPlatformPublicKeyCredentialDescriptor) -> Data in
+          descriptor.credentialID
+        }
+    }
+    else {
+      excludedCredentialIDs = .init()
+    }
+    self.init(
+      relyingPartyID: identity.relyingPartyIdentifier,
+      userName: identity.userName,
+      userHandle: identity.userHandle,
+      clientDataHash: request.clientDataHash,
+      supportedAlgorithms: request.supportedAlgorithms.map { (algorithm: ASCOSEAlgorithmIdentifier) -> Int in
+        algorithm.rawValue
+      },
+      excludedCredentialIDs: excludedCredentialIDs
+    )
+  }
+}
+
+extension PasskeyAssertionRequest {
+
+  /// Passkey picked in the system sheet, the request is limited to that passkey.
+  internal init?(
+    _ request: ASPasskeyCredentialRequest
+  ) {
+    guard
+      let identity: ASPasskeyCredentialIdentity = request.credentialIdentity as? ASPasskeyCredentialIdentity,
+      !identity.relyingPartyIdentifier.isEmpty
+    else { return nil }
+    self.init(
+      relyingPartyID: identity.relyingPartyIdentifier,
+      clientDataHash: request.clientDataHash,
+      allowedCredentialIDs: [identity.credentialID],
+      recordIdentifier: identity.recordIdentifier.flatMap(CredentialRecordIdentifier.init(rawValue:))
+    )
+  }
+
+  /// Passbolt picked in the system sheet without a specific passkey.
+  internal init(
+    _ parameters: ASPasskeyCredentialRequestParameters
+  ) {
+    self.init(
+      relyingPartyID: parameters.relyingPartyIdentifier,
+      clientDataHash: parameters.clientDataHash,
+      // passed unchanged: dropping entries could turn a restricted request into "any passkey"
+      allowedCredentialIDs: parameters.allowedCredentials,
+      recordIdentifier: .none
+    )
   }
 }
 

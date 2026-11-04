@@ -188,7 +188,9 @@ public final class ResourceEditViewController: ViewController {
         showPasswordSection: (editedResource.isStandaloneTOTPResource == false
           && editedResource.type.specification.slug != .v5StandaloneNote),
         showsAdvancedSettings: false,
-        canAddAdditionalSecrets: editedResource.isSimplePasswordResource == false,
+        // passkeys can't be combined with other secrets yet
+        canAddAdditionalSecrets: editedResource.isSimplePasswordResource == false
+          && editedResource.isPasskey == false,
         resourceTypeSlug: editedResource.type.specification.slug
       ),
       updateFrom: ComputedVariable(
@@ -731,7 +733,7 @@ public final class ResourceEditViewController: ViewController {
   else if isStandaloneTOTP {
     additionalOptions.append(.addPassword)
   }
-  else if resourceTypeSlug != .v5PinCode {
+  else if resourceTypeSlug != .v5PinCode && resourceTypeSlug != .v5Passkey {
     additionalOptions.append(.addTOTP)
   }
 
@@ -1017,6 +1019,9 @@ internal struct ResourceEditFieldViewModel {
     case .totp:
       return nil  // we are not allowing editing totp here unfortunately
 
+    case .readOnlyText:
+      return nil  // read-only fields are never editable
+
     case .undefined, .hidden:
       return nil
     }
@@ -1088,7 +1093,7 @@ extension ResourceSpecification.Slug {
       return true
     case .v5Password where isNewResource == false:
       return true
-    case .v5Default, .v5DefaultWithTOTP, .v5StandaloneTOTP, .v5CustomFields, .v5PinCode:
+    case .v5Default, .v5DefaultWithTOTP, .v5StandaloneTOTP, .v5CustomFields, .v5PinCode, .v5Passkey:
       return true
     default:
       return false
@@ -1109,7 +1114,8 @@ extension ResourceSpecification.Slug {
   }
 
   fileprivate var canEditMutlipleURIs: Bool {
-    self.isV5Type
+    // passkey URIs are set by the registration only
+    self.isV5Type && self != .v5Passkey
   }
 
   fileprivate var isCustomFieldsType: Bool {
@@ -1165,6 +1171,9 @@ extension ResourceSpecification.Slug {
       return [
         \.secret.pin_code
       ]
+    case .v5Passkey:
+      // only name, description and appearance are editable, all outside of the main form
+      return []
     default:
       return [
         \.meta.uris.0,
@@ -1277,6 +1286,41 @@ extension ResourceEditViewController {
       editingContext: .init(
         editedResource: previewResource,
         availableTypes: [previewResource.type]
+      )
+    )
+  }
+
+  /// Replaces the edited resource with a passkey, use on top of `previewDependencies`.
+  internal static func passkeyPreviewDependencies(_ features: inout PreviewFeaturesContainer) {
+    features.patch(
+      \ResourceEditForm.state,
+      with: Constant(previewPasskeyResource).asAnyUpdatable()
+    )
+  }
+
+  private static var previewPasskeyResource: Resource {
+    var resource: Resource = .init(
+      id: .init(),
+      type: .init(id: .init(), slug: .v5Passkey),
+      permission: .owner,
+      secret: .object([:])
+    )
+    resource.name = "Passbolt"
+    resource[keyPath: \.meta.username] = .string("ada@passbolt.com")
+    resource[keyPath: \.meta.uris.0] = .string("https://passbolt.com")
+    resource[keyPath: \.meta.rp_id] = .string("passbolt.com")
+    resource[keyPath: \.meta.rp_name] = .string("Passbolt")
+    resource[keyPath: \.meta.credential_id] = .string("KEbWNCc7NgaYnUyrNeFGX9_3Y-8oJ3KwzjnaiD1d1OQ")
+    resource[keyPath: \.meta.user_handle] = .string("YWRhQHBhc3Nib2x0LmNvbQ")
+    resource[keyPath: \.meta.user_display_name] = .string("Ada Lovelace")
+    return resource
+  }
+
+  internal static var passkeyPreviewContext: Context {
+    .init(
+      editingContext: .init(
+        editedResource: previewPasskeyResource,
+        availableTypes: [previewPasskeyResource.type]
       )
     )
   }

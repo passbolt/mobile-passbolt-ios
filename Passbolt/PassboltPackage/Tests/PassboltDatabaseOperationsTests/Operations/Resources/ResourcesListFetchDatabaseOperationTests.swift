@@ -238,6 +238,50 @@ final internal class ResourcesListFetchDatabaseOperationTests: DatabaseOperation
     XCTAssertEqual(results[0].id, resource.id)
   }
 
+  internal func test_whenFilteringByResourceIDs_thenOnlyIncludedResourcesAreReturned() async throws {
+    let resource: ResourceDTO = .create(resourceTypeId: testResourceType.id, name: "Alpha Resource")
+    let otherResource: ResourceDTO = .create(resourceTypeId: testResourceType.id, name: "Beta Resource")
+    let thirdResource: ResourceDTO = .create(resourceTypeId: testResourceType.id, name: "Gamma Resource")
+    try await self.storeResources([resource, otherResource, thirdResource])
+
+    let operation: ResourcesListFetchDatabaseOperation = try self.testedInstance()
+    var results: Array<ResourceListItemDSV> = try await operation.execute(
+      .init(
+        sorting: .nameAlphabetically,
+        includedResourceIDs: [resource.id, thirdResource.id]
+      )
+    )
+
+    XCTAssertEqual(
+      results.map { (item: ResourceListItemDSV) -> Resource.ID in item.id },
+      [resource.id, thirdResource.id]
+    )
+
+    results = try await operation.execute(
+      .init(
+        sorting: .nameAlphabetically,
+        includedResourceIDs: [otherResource.id]
+      )
+    )
+
+    XCTAssertEqual(results.map { (item: ResourceListItemDSV) -> Resource.ID in item.id }, [otherResource.id])
+  }
+
+  internal func test_whenFilteringByEmptyResourceIDs_thenEmptyResultsReturned() async throws {
+    let resource: ResourceDTO = .create(resourceTypeId: testResourceType.id, name: "Alpha Resource")
+    try await self.storeResources([resource])
+
+    let operation: ResourcesListFetchDatabaseOperation = try self.testedInstance()
+    let results: Array<ResourceListItemDSV> = try await operation.execute(
+      .init(
+        sorting: .nameAlphabetically,
+        includedResourceIDs: .init()
+      )
+    )
+
+    XCTAssertEqual(results.count, 0)
+  }
+
   internal func test_whenSearchingWithNoMatch_thenEmptyResultsReturned() async throws {
     let resource: ResourceDTO = .create(resourceTypeId: testResourceType.id, name: "Alpha Resource")
     try await self.storeResources([resource])

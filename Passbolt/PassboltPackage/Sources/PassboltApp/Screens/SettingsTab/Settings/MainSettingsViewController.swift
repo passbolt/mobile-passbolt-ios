@@ -31,6 +31,7 @@ internal final class MainSettingsViewController: ViewController {
   private let currentAccount: Account
 
   private let session: Session
+  private let credentialIdentityStore: OSCredentialIdentityStore
   private let navigationToApplicationSettings: NavigationToApplicationSettings
   private let navigationToAccountsSettings: NavigationToAccountsSettings
   private let navigationToTermsAndLicenses: NavigationToTermsAndLicensesSettings
@@ -52,6 +53,7 @@ internal final class MainSettingsViewController: ViewController {
     self.currentAccount = try features.sessionAccount()
 
     self.session = try features.instance()
+    self.credentialIdentityStore = features.instance()
     self.navigationToApplicationSettings = try features.instance()
     self.navigationToAccountsSettings = try features.instance()
     self.navigationToTermsAndLicenses = try features.instance()
@@ -83,6 +85,8 @@ extension MainSettingsViewController {
   }
 
   internal final func signOut() async {
+    // suggestions are cleared on sign out only, the extension closes the session on every launch
+    await self.credentialIdentityStore.removeAllIdentities()
     await session.close(currentAccount)
   }
 }

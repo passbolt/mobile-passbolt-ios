@@ -75,6 +75,10 @@ public enum ResourceFieldSemantics {
     viewingPlaceholder: DisplayableString,
     editingPlaceholder: DisplayableString
   )
+  /// Value shown in details but never editable, e.g. passkey attributes.
+  case readOnlyText(
+    name: DisplayableString
+  )
 }
 
 extension ResourceFieldSemantics: Sendable {}

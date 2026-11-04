@@ -23,6 +23,7 @@
 
 import Display
 import NetworkOperations
+import OSFeatures
 
 internal final class AccountMenuViewController: ViewController {
 
@@ -38,6 +39,7 @@ internal final class AccountMenuViewController: ViewController {
   private let navigationToManageAccounts: NavigationToManageAccounts
   private let navigationToAuthorization: NavigationToAuthorization
   private let session: Session
+  private let credentialIdentityStore: OSCredentialIdentityStore
 
   internal init(context: (), features: Features) throws {
     let accounts: Accounts = try features.instance()
@@ -50,6 +52,7 @@ internal final class AccountMenuViewController: ViewController {
     self.navigationToManageAccounts = try features.instance()
     self.navigationToAuthorization = try features.instance()
     self.session = try features.instance()
+    self.credentialIdentityStore = features.instance()
     let mediaDownloadNetworkOperation: MediaDownloadNetworkOperation =
       try features.instance()
 
@@ -116,6 +119,8 @@ internal final class AccountMenuViewController: ViewController {
   }
 
   internal func signOut() async {
+    // suggestions are cleared on sign out only, the extension closes the session on every launch
+    await self.credentialIdentityStore.removeAllIdentities()
     await session.close(.none)
   }
 

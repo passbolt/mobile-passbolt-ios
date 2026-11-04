@@ -22,6 +22,7 @@
 //
 
 import Display
+import OSFeatures
 import Session
 
 internal final class StartupErrorViewController: @MainActor ViewController {
@@ -37,12 +38,14 @@ internal final class StartupErrorViewController: @MainActor ViewController {
 
   private let context: Context
   private let session: Session
+  private let credentialIdentityStore: OSCredentialIdentityStore
   private let navigationToSelf: NavigationToStartupError
 
   internal init(context: @escaping Context, features: Features) throws {
     self.context = context
     self.viewState = .init(initial: .init())
     self.session = try features.instance()
+    self.credentialIdentityStore = features.instance()
     self.navigationToSelf = try features.instance()
   }
 
@@ -72,6 +75,8 @@ internal final class StartupErrorViewController: @MainActor ViewController {
 
   private func exit() async {
     await self.navigationToSelf.revertCatching()
+    // suggestions are cleared on sign out only, the extension closes the session on every launch
+    await self.credentialIdentityStore.removeAllIdentities()
     await self.session.close(.none)
   }
 }

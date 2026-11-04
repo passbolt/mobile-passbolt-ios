@@ -73,20 +73,20 @@ extension ResourceFolders {
 
       try Task.checkCancellation()
 
+      let passkeyResourceIDs: Set<Resource.ID>? = try await PasskeyCredentials.signableResourceIDs(
+        for: filter.passkeyAssertion,
+        using: features
+      )
       let resources: Array<ResourceListItemDSV> =
         try await resourcesListFetchDatabaseOperation(
           .init(
             sorting: .nameAlphabetically,
             text: filter.text,
-            includedTypeSlugs: filter.otpOnly
-              ? ResourceSpecification.Slug.allTOTPTypes
-              : [],
-            excludedTypeSlugs: isInExtensionContext
-              ? [
-                .v5PinCode,
-                .v5StandaloneNote,
-                .v5CustomFields,
-              ] : [],
+            includedTypeSlugs: ResourceSpecification.Slug.listedTypes(
+              otpOnly: filter.otpOnly,
+              passkeyOnly: filter.passkeyAssertion != .none
+            ),
+            includedResourceIDs: passkeyResourceIDs,
             folders: .init(
               folderID: filter.folderID,
               flattenContent: filter.flattenContent

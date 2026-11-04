@@ -37,6 +37,10 @@ internal final class AutofillRootViewController: ViewController {
   private let sessionConfigurationLoader: SessionConfigurationLoader
   private let navigationRestoration: NavigationRestoration
   private let restorationAccount: CriticalState<Account?> = .init(.none)
+  // picked credential is completed at most once per extension invocation
+  private let pickedRecordConsumed: CriticalState<Bool> = .init(false)
+  // passkey registration is started at most once per extension invocation, it writes to the server
+  private let passkeyRegistrationStarted: CriticalState<Bool> = .init(false)
 
   private let features: Features
 
@@ -55,6 +59,101 @@ internal final class AutofillRootViewController: ViewController {
 
 extension AutofillRootViewController {
 
+  /// Credential picked before the extension was launched, none when the list was requested.
+  private func pickedRecord() -> CredentialRecordIdentifier? {
+    let autofillContext: AutofillExtensionContext = self.features.instance()
+    guard case .picked(_, let record) = autofillContext.request()
+    else { return .none }
+    return record
+  }
+
+  /// Account owning the credential picked in the QuickType bar or the system sheet, passkeys included.
+  internal func pickedAccountID() -> Account.LocalID? {
+    if let record: CredentialRecordIdentifier = self.pickedRecord() {
+      return record.accountID
+    }
+    else if let request: PasskeyAssertionRequest = self.passkeyAssertionRequest() {
+      return request.recordIdentifier?.accountID
+    }
+    else {
+      return .none
+    }
+  }
+
+  /// Passkey sign in requested in the system sheet, none for other requests.
+  internal func passkeyAssertionRequest() -> PasskeyAssertionRequest? {
+    let autofillContext: AutofillExtensionContext = self.features.instance()
+    guard case .passkey(.assertion(let request)) = autofillContext.request()
+    else { return .none }
+    return request
+  }
+
+  /// Passkey picked in the system sheet, signed without a selection screen.
+  /// None when Passbolt was picked without a passkey, the resources list limited to passkeys is shown then.
+  internal func pickedPasskeyAssertionRequest() -> PasskeyAssertionRequest? {
+    guard
+      let request: PasskeyAssertionRequest = self.passkeyAssertionRequest(),
+      request.recordIdentifier != .none
+    else { return .none }
+    return request
+  }
+
+  /// Picked credential to complete for the authorized account, returned only once per extension invocation.
+  /// Any later authorization, or an authorization of another account, shows the list.
+  internal func takePickedRecord(
+    for account: Account
+  ) -> CredentialRecordIdentifier? {
+    let alreadyConsumed: Bool = self.pickedRecordConsumed.access { (consumed: inout Bool) -> Bool in
+      defer { consumed = true }
+      return consumed
+    }
+    guard
+      !alreadyConsumed,
+      let record: CredentialRecordIdentifier = self.pickedRecord(),
+      record.accountID == account.localID
+    else { return .none }
+    return record
+  }
+
+  /// Passkey registration requested in the system sheet, none for other requests.
+  internal func passkeyRegistrationRequest() -> PasskeyRegistrationRequest? {
+    let autofillContext: AutofillExtensionContext = self.features.instance()
+    guard case .passkey(.registration(let request)) = autofillContext.request()
+    else { return .none }
+    return request
+  }
+
+  /// True only the first time it is called, any later authorization must not register again.
+  internal func startPasskeyRegistration() -> Bool {
+    self.passkeyRegistrationStarted.access { (started: inout Bool) -> Bool in
+      defer { started = true }
+      return !started
+    }
+  }
+
+  /// Account authorized first: the one owning the picked credential,
+  /// otherwise the last used one or the only stored one.
+  internal static func initialAccount(
+    storedAccounts: Array<AccountWithProfile>,
+    pickedAccountID: Account.LocalID?,
+    lastUsedAccount: AccountWithProfile?
+  ) -> AccountWithProfile? {
+    if let pickedAccount: AccountWithProfile = storedAccounts.first(where: { (account: AccountWithProfile) -> Bool in
+      account.account.localID == pickedAccountID
+    }) {
+      return pickedAccount
+    }
+    else if let lastUsedAccount: AccountWithProfile = lastUsedAccount {
+      return lastUsedAccount
+    }
+    else if storedAccounts.count == 1, let singleAccount: AccountWithProfile = storedAccounts.first {
+      return singleAccount
+    }
+    else {
+      return .none
+    }
+  }
+
   @Sendable internal final func activate() async {
     // Close any existing session to ensure fresh authorization
     // produces a new `.authorized` event on re-invocation.
@@ -69,16 +168,11 @@ extension AutofillRootViewController {
       }
     }
     else {
-      let initialAccount: AccountWithProfile?
-      if let lastUsedAccount: AccountWithProfile = accounts.lastUsedAccount() {
-        initialAccount = lastUsedAccount
-      }
-      else if storedAccounts.count == 1, let singleAccount: AccountWithProfile = storedAccounts.first {
-        initialAccount = singleAccount
-      }
-      else {
-        initialAccount = .none
-      }
+      let initialAccount: AccountWithProfile? = Self.initialAccount(
+        storedAccounts: storedAccounts,
+        pickedAccountID: self.pickedAccountID(),
+        lastUsedAccount: accounts.lastUsedAccount()
+      )
 
       await consumingErrors {
         let navigationToAccountSelection: NavigationToAccountSelection = try await features.instance()
@@ -118,13 +212,36 @@ extension AutofillRootViewController {
                       configuration: await self.sessionConfigurationLoader.sessionConfiguration()
                     )
                   )
-                let navigationToHome: NavigationToHome = try await features.instance()
-                try await navigationToHome.perform(
-                  context: .init(
-                    account: account,
-                    configuration: self.sessionConfigurationLoader.sessionConfiguration()
+                if let registration: PasskeyRegistrationRequest = await self.passkeyRegistrationRequest() {
+                  guard await self.startPasskeyRegistration()
+                  else {
+                    let autofillContext: AutofillExtensionContext = await self.features.instance()
+                    return await autofillContext.completeWithError(
+                      InternalInconsistency
+                        .error("Passkey registration already started")
+                    )
+                  }
+                  let navigationToPasskeyRegistration: NavigationToPasskeyRegistration =
+                    try await features.instance()
+                  try await navigationToPasskeyRegistration.perform(context: registration)
+                }
+                else if let assertion: PasskeyAssertionRequest = await self.pickedPasskeyAssertionRequest() {
+                  let navigationToPasskeyAssertion: NavigationToPasskeyAssertion = try await features.instance()
+                  try await navigationToPasskeyAssertion.perform(context: assertion)
+                }
+                else if let record: CredentialRecordIdentifier = await self.takePickedRecord(for: account) {
+                  let navigationToPickedCredential: NavigationToPickedCredential = try await features.instance()
+                  try await navigationToPickedCredential.perform(context: record.resourceID)
+                }
+                else {
+                  let navigationToHome: NavigationToHome = try await features.instance()
+                  try await navigationToHome.perform(
+                    context: .init(
+                      account: account,
+                      configuration: self.sessionConfigurationLoader.sessionConfiguration()
+                    )
                   )
-                )
+                }
               }
             case .requestedPassphrase(let account):
               self.restorationAccount.set(account)

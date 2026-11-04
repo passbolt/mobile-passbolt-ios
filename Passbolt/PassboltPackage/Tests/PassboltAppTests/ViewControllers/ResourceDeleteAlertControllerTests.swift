@@ -75,4 +75,29 @@ final class ResourceDeleteAlertControllerTests: FeaturesTestCase {
     let message: SnackBarMessageEvent.Payload? = try await messagesSubscription.nextEvent()
     XCTAssertEqual(message, SnackBarMessageEvent.Payload.show(.info("resource.delete.succeeded")))
   }
+
+  func test_message_warnsAboutRelyingParty_forPasskey() throws {
+    let tested: ResourceDeleteAlertController = try self.testedInstance(
+      context: .init(
+        resourceID: .mock_1,
+        passkeyRelyingPartyID: "github.com"
+      )
+    )
+
+    XCTAssertEqual(
+      tested.message?.string(),
+      "This will permanently remove this passkey from your account. "
+        + "github.com keeps trusting this passkey until it is removed there too."
+    )
+  }
+
+  func test_message_isGeneric_forOtherResources() throws {
+    let tested: ResourceDeleteAlertController = try self.testedInstance(
+      context: .init(
+        resourceID: .mock_1
+      )
+    )
+
+    XCTAssertEqual(tested.message, "resource.delete.message")
+  }
 }

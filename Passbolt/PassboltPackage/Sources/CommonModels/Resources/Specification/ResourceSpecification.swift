@@ -57,6 +57,8 @@ public struct ResourceSpecification {
       return .v5StandaloneNote
     case .v5PinCode:
       return .v5PinCode
+    case .v5Passkey:
+      return .v5Passkey
     case _:
       return .placeholder
     }
@@ -83,6 +85,7 @@ extension ResourceSpecification.Slug {
   public static let v5CustomFields: Self = "v5-custom-fields"
   public static let v5StandaloneNote: Self = "v5-note"
   public static let v5PinCode: Self = "v5-pin-code"
+  public static let v5Passkey: Self = "v5-passkey"
 
   /// Checks if the resource type is v4 or v5
   public var isSupported: Bool {
@@ -97,7 +100,10 @@ extension ResourceSpecification.Slug {
 
   /// V5 resource types
   public static var v5Types: Set<Self> {
-    [.v5StandaloneTOTP, .v5DefaultWithTOTP, .v5Password, .v5Default, .v5CustomFields, .v5StandaloneNote, .v5PinCode]
+    [
+      .v5StandaloneTOTP, .v5DefaultWithTOTP, .v5Password, .v5Default, .v5CustomFields, .v5StandaloneNote, .v5PinCode,
+      .v5Passkey,
+    ]
   }
 
   public var isV5Type: Bool {
@@ -274,6 +280,49 @@ extension ResourceSpecification {
     )
   }
 
+  /// Passkey (WebAuthn credential). Created only by a registration ceremony in the AutoFill extension.
+  /// Passkey attributes are read-only, the private key is never displayed.
+  public static var v5Passkey: Self {
+    .init(
+      slug: .v5Passkey,
+      metaFields: [
+        .metaName,
+        .metaUsername,
+        .metaMainURI,
+        .metaURIs,
+        .metaDescription,
+        .metaAppearance,
+        .metaPasskeyRelyingPartyID,
+        .metaPasskeyCredentialID,
+        .metaPasskeyUserHandle,
+        .metaPasskeyRelyingPartyName,
+        .metaPasskeyUserDisplayName,
+      ],
+      secretFields: [
+        .init(
+          path: \.secret.private_key,
+          name: .passkeyPrivateKey,
+          content: .string(
+            minLength: 1,
+            maxLength: ResourceFieldSpecification.maxPasskeyPrivateKeyLength
+          ),
+          required: true,
+          encrypted: true
+        ),
+        .init(
+          path: \.secret.algorithm,
+          name: .passkeyAlgorithm,
+          content: .stringEnum(values: [PasskeyCredential.es256AlgorithmName]),
+          required: true,
+          encrypted: true
+        ),
+        .secretPasskeyRelyingPartyID,
+        .secretPasskeyCredentialID,
+        .secretPasskeyHMACSecret,
+      ]
+    )
+  }
+
   /// fallback used for undefined/unknown resource types
   public static let placeholder: Self = .init(
     slug: .placeholder,
@@ -397,6 +446,113 @@ extension ResourceFieldSpecification {
     )
   }
 
+  fileprivate static var metaPasskeyRelyingPartyID: Self {
+    .init(
+      path: \.meta.rp_id,
+      name: .passkeyRelyingPartyID,
+      content: .string(
+        minLength: 1,
+        maxLength: Self.maxPasskeyRelyingPartyIDLength
+      ),
+      required: true,
+      encrypted: false
+    )
+  }
+
+  /// Copy of `meta.rp_id` binding the secret to the metadata, validated to be equal.
+  fileprivate static var secretPasskeyRelyingPartyID: Self {
+    .init(
+      path: \.secret.rp_id,
+      name: .passkeyRelyingPartyID,
+      content: .string(
+        minLength: 1,
+        maxLength: Self.maxPasskeyRelyingPartyIDLength
+      ),
+      required: true,
+      encrypted: true
+    )
+  }
+
+  /// Copy of `meta.credential_id` binding the secret to the metadata, validated to be equal.
+  fileprivate static var secretPasskeyCredentialID: Self {
+    .init(
+      path: \.secret.credential_id,
+      name: .passkeyCredentialID,
+      content: .string(
+        minLength: 1,
+        maxLength: Self.maxPasskeyCredentialIDLength
+      ),
+      required: true,
+      encrypted: true
+    )
+  }
+
+  /// PRF extension secret, 32 bytes as base64url without padding.
+  fileprivate static var secretPasskeyHMACSecret: Self {
+    .init(
+      path: \.secret.hmac_secret,
+      name: .passkeyHMACSecret,
+      content: .string(
+        minLength: Self.passkeyHMACSecretLength,
+        maxLength: Self.passkeyHMACSecretLength
+      ),
+      required: false,
+      encrypted: true
+    )
+  }
+
+  fileprivate static var metaPasskeyCredentialID: Self {
+    .init(
+      path: \.meta.credential_id,
+      name: .passkeyCredentialID,
+      content: .string(
+        minLength: 1,
+        maxLength: Self.maxPasskeyCredentialIDLength
+      ),
+      required: true,
+      encrypted: false
+    )
+  }
+
+  fileprivate static var metaPasskeyUserHandle: Self {
+    .init(
+      path: \.meta.user_handle,
+      name: .passkeyUserHandle,
+      content: .string(
+        minLength: 1,
+        maxLength: Self.maxPasskeyUserHandleLength
+      ),
+      required: true,
+      encrypted: false
+    )
+  }
+
+  fileprivate static var metaPasskeyRelyingPartyName: Self {
+    .init(
+      path: \.meta.rp_name,
+      name: .passkeyRelyingPartyName,
+      content: .string(
+        minLength: .none,
+        maxLength: Self.maxNameLength
+      ),
+      required: false,
+      encrypted: false
+    )
+  }
+
+  fileprivate static var metaPasskeyUserDisplayName: Self {
+    .init(
+      path: \.meta.user_display_name,
+      name: .passkeyUserDisplayName,
+      content: .string(
+        minLength: .none,
+        maxLength: Self.maxNameLength
+      ),
+      required: false,
+      encrypted: false
+    )
+  }
+
   fileprivate static func secretNoteField(isV5: Bool) -> Self {
     .init(
       path: \.secret.description,
@@ -439,4 +595,12 @@ extension ResourceFieldSpecification {
   internal static let maxCustomFieldValueLength: Int = 10_000
   internal static let maxCustomFieldsCount: Int = 128
   internal static let maxURIsCount: Int = 20
+  // Limits of the `v5-passkey` resource type definition. Binary values are base64url without padding:
+  // credential ID up to 1023 bytes (1364 characters), user handle up to 64 bytes (86 characters).
+  internal static let maxPasskeyRelyingPartyIDLength: Int = 253
+  internal static let maxPasskeyCredentialIDLength: Int = 1364
+  internal static let maxPasskeyUserHandleLength: Int = 86
+  internal static let maxPasskeyPrivateKeyLength: Int = 4096
+  // PRF `hmac_secret` is exactly 32 bytes (43 characters)
+  internal static let passkeyHMACSecretLength: Int = 43
 }

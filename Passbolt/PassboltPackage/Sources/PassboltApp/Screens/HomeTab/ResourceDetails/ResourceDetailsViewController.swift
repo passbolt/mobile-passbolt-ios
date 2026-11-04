@@ -329,10 +329,18 @@ extension ResourceDetailsViewController {
   guard resource.type.specification.slug != .placeholder else {
     return .init()  // show no sections for placeholder type
   }
-  let isCustomFieldResource: Bool = resource.type.specification.slug == .v5CustomFields
+  let resourceSectionTitle: DisplayableString
+  switch resource.type.specification.slug {
+  case .v5CustomFields:
+    resourceSectionTitle = "resource.edit.section.resource.title"
+  case .v5Passkey:
+    resourceSectionTitle = "resource.edit.section.passkey.title"
+  default:
+    resourceSectionTitle = "resource.edit.section.password.title"
+  }
 
   var resourceSection: ResourceDetailsSectionViewModel = .init(
-    title: (isCustomFieldResource ? "resource.edit.section.resource.title" : "resource.edit.section.password.title"),
+    title: resourceSectionTitle,
     fields: .init()
   )
 
@@ -396,7 +404,21 @@ extension ResourceDetailsViewController {
     }
     .reduce(into: OrderedDictionary<ResourceFieldName, ResourceDetailsFieldViewModel>()) { $0[$1.key] = $1.value }
 
-  if resource.type.specification.slug != .v5StandaloneNote {
+  if resource.isPasskey {
+    for fieldName: ResourceFieldName in ResourceDetailsSectionViewModel.passkeySectionFields {
+      if let fieldModel: ResourceDetailsFieldViewModel = fieldModelsByName.removeValue(forKey: fieldName) {
+        // empty URL is not displayed for passkeys
+        if fieldName == .uri, case .placeholder = fieldModel.value {
+          continue
+        }
+        resourceSection.fields.append(fieldModel)
+      }
+    }
+    for fieldName: ResourceFieldName in ResourceDetailsSectionViewModel.passkeyNotDisplayedFields {
+      fieldModelsByName.removeValue(forKey: fieldName)
+    }
+  }
+  else if resource.type.specification.slug != .v5StandaloneNote {
     for fieldName: ResourceFieldName in ResourceDetailsSectionViewModel.passwordSectionFields {
       if let fieldModel: ResourceDetailsFieldViewModel = fieldModelsByName[fieldName] {
         resourceSection.fields.append(fieldModel)
@@ -453,7 +475,7 @@ extension ResourceDetailsViewController {
       .compactMap { $0.stringValue }
       .dropFirst() ?? []  // drop first one, as it is already displayed in the main URI field
   )
-  if uris.isEmpty == false {
+  if uris.isEmpty == false && resource.isPasskey == false {
     metadataSection.virtualFields.append(
       .additionalURIs(uris)
     )
@@ -535,6 +557,25 @@ internal struct ResourceDetailsSectionViewModel: Equatable, Identifiable {
     ]
   }
 
+  /// Passkey main section fields
+  static fileprivate var passkeySectionFields: Array<ResourceFieldName> {
+    [
+      .passkeyRelyingPartyID,
+      .username,
+      .passkeyUserDisplayName,
+      .uri,
+    ]
+  }
+
+  /// Passkey attributes not displayed at all
+  static fileprivate var passkeyNotDisplayedFields: Array<ResourceFieldName> {
+    [
+      .passkeyRelyingPartyName,
+      .passkeyCredentialID,
+      .passkeyUserHandle,
+    ]
+  }
+
   /// TOTP section fields
   static fileprivate var totpSectionFields: Array<ResourceFieldName> {
     [
@@ -562,6 +603,9 @@ internal struct ResourceDetailsFieldViewModel {
       case (.plain(let lString), .plain(let rString)):
         return lString == rString
 
+      case (.selectable(let lString), .selectable(let rString)):
+        return lString == rString
+
       case (.encrypted, .encrypted):
         return true
 
@@ -586,6 +630,7 @@ internal struct ResourceDetailsFieldViewModel {
     case longEncrypted
     case placeholder(String)
     case plain(String)
+    case selectable(String)
     case password(String)
     case totp(hash: Int, generate: @Sendable () -> TOTPValue)
     case encryptedTOTP
@@ -624,6 +669,15 @@ internal struct ResourceDetailsFieldViewModel {
         self.mainAction = .none
         self.accessoryAction = .none
       }
+
+    case .readOnlyText(let name):
+      self.name = name
+      guard let stringValue: String = resource[keyPath: field.path].stringValue, !stringValue.isEmpty
+      else { return nil }
+      // selectable instead of copyable
+      self.value = .selectable(stringValue)
+      self.mainAction = .none
+      self.accessoryAction = .none
 
     case  // unencrypted
     .text(let name, let placeholder, _) where !field.encrypted,
@@ -840,6 +894,36 @@ extension ResourceDetailsViewController {
     resource.name = "Passbolt"
     resource[keyPath: \.meta.username] = .string("ada@passbolt.com")
     resource[keyPath: \.meta.uris.0] = .string("https://passbolt.com")
+    resource.permissions = [
+      .user(id: .init(), permission: .owner, permissionID: .init())
+    ]
+    return resource
+  }
+
+  /// Replaces the previewed resource with a passkey, use on top of `previewDependencies`.
+  internal static func passkeyPreviewDependencies(_ features: inout PreviewFeaturesContainer) {
+    features.patch(
+      \ResourceController.state,
+      with: Constant(previewPasskeyResource).asAnyUpdatable()
+    )
+  }
+
+  /// A `.v5Passkey` resource with its read-only attributes filled in. Secret is not loaded,
+  /// the private key and its secret copies are hidden anyway.
+  private static var previewPasskeyResource: Resource {
+    var resource: Resource = .init(
+      id: .init(),
+      type: .init(id: .init(), slug: .v5Passkey),
+      permission: .owner
+    )
+    resource.name = "Passbolt"
+    resource[keyPath: \.meta.username] = .string("ada@passbolt.com")
+    resource[keyPath: \.meta.uris.0] = .string("https://passbolt.com")
+    resource[keyPath: \.meta.rp_id] = .string("passbolt.com")
+    resource[keyPath: \.meta.rp_name] = .string("Passbolt")
+    resource[keyPath: \.meta.credential_id] = .string("KEbWNCc7NgaYnUyrNeFGX9_3Y-8oJ3KwzjnaiD1d1OQ")
+    resource[keyPath: \.meta.user_handle] = .string("YWRhQHBhc3Nib2x0LmNvbQ")
+    resource[keyPath: \.meta.user_display_name] = .string("Ada Lovelace")
     resource.permissions = [
       .user(id: .init(), permission: .owner, permissionID: .init())
     ]

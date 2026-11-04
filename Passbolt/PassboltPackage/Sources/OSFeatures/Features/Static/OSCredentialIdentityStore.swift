@@ -24,6 +24,8 @@
 import AuthenticationServices
 import Features
 
+import struct Foundation.Data
+
 // MARK: - Interface
 
 /// Access to the system credential identity store,
@@ -49,6 +51,20 @@ extension OSCredentialIdentityStore {
     case oneTimeCode(
       domain: String,
       label: String,
+      recordIdentifier: String
+    )
+    /// Passkey (WebAuthn credential)
+    /// - Parameters:
+    ///   - relyingPartyID: Relying party the passkey is suggested for.
+    ///   - userName: User name visible in the suggestion.
+    ///   - credentialID: WebAuthn credential ID.
+    ///   - userHandle: WebAuthn user handle.
+    ///   - recordIdentifier: Identifier passed back to the extension when the suggestion is selected.
+    case passkey(
+      relyingPartyID: String,
+      userName: String,
+      credentialID: Data,
+      userHandle: Data,
       recordIdentifier: String
     )
   }
@@ -93,6 +109,15 @@ extension OSCredentialIdentityStore {
             type: .domain
           ),
           label: label,
+          recordIdentifier: recordIdentifier
+        )
+
+      case .passkey(let relyingPartyID, let userName, let credentialID, let userHandle, let recordIdentifier):
+        return ASPasskeyCredentialIdentity(
+          relyingPartyIdentifier: relyingPartyID,
+          userName: userName,
+          credentialID: credentialID,
+          userHandle: userHandle,
           recordIdentifier: recordIdentifier
         )
       }

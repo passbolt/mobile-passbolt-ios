@@ -51,6 +51,12 @@ internal enum SharedUIComponentsPreviews {
       ),
       .init(
         module: module,
+        name: "ResourceEditPasskey",
+        layout: .device,
+        view: { AnyView(await ResourceEditView_Previews.makePasskeySnapshotPreview()) }
+      ),
+      .init(
+        module: module,
         name: "ServerFingerprintInvalid",
         layout: .device,
         view: { AnyView(await ServerFingerprintInvalidView_Previews.makeSnapshotPreview()) }

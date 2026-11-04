@@ -44,5 +44,6 @@ extension FeaturesRegistry {
     self.usePassboltResourceCreatePreparation()
     self.usePassboltPermissionSnapshotService()
     self.usePassboltResourceShareConfirmation()
+    self.usePassboltPasskeyCredentials()
   }
 }

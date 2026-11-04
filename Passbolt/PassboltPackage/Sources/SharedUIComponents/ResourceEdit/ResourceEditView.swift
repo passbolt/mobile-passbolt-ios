@@ -601,5 +601,19 @@ internal struct ResourceEditView_Previews: PreviewProvider {
     )
     .wrapInNavigationStack()
   }
+
+  internal static func makePasskeySnapshotPreview() async -> some View {
+    await createSnapshotPreview(
+      ResourceEditView.self,
+      with: ResourceEditViewController.passkeyPreviewContext,
+      using: ResourceEditViewController.passkeyPreviewDependencies,
+      ready: { (controller: ResourceEditViewController) async -> Void in
+        _ = await controller.viewState.current
+        // passkey main form is empty, show what is editable in advanced settings
+        controller.showAdvancedSettings()
+      }
+    )
+    .wrapInNavigationStack()
+  }
 }
 #endif

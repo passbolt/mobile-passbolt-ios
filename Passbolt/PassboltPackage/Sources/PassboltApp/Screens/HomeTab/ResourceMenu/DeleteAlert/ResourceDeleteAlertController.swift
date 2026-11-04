@@ -31,6 +31,8 @@ internal struct ResourceDeleteAlertController: AlertController {
   internal struct Context {
 
     internal var resourceID: Resource.ID
+    /// Relying party of a deleted passkey, none for other resource types.
+    internal var passkeyRelyingPartyID: String? = .none
   }
 
   internal let title: Localization.DisplayableString
@@ -49,7 +51,16 @@ internal struct ResourceDeleteAlertController: AlertController {
     let resourceController: ResourceController = try features.instance()
 
     self.title = "generic.are.you.sure"
-    self.message = .none
+    if let relyingPartyID: String = context.passkeyRelyingPartyID {
+      // deleting a passkey in Passbolt does not unregister it at the relying party
+      self.message = .localized(
+        key: "resource.delete.passkey.message",
+        arguments: [relyingPartyID]
+      )
+    }
+    else {
+      self.message = "resource.delete.message"
+    }
     self.actions = [
       .init(
         title: "generic.cancel",

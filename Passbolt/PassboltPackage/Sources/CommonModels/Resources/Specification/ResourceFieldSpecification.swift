@@ -79,6 +79,14 @@ public struct ResourceFieldSpecification {
       // we can't detect semantics of fields other way than using
       // concrete paths or exact description of complex fields
       switch content {
+      case .string where path.isPasskeyHiddenField:
+        return .hidden
+      case .stringEnum where path.isPasskeyHiddenField:
+        return .hidden
+      case .string where path.isPasskeyMetaReadOnlyField:
+        return .readOnlyText(
+          name: name.displayable
+        )
       case .string where path == \.secret.password || path == \.secret:
         assert(encrypted, "Unencrypted passwords should not occur!")
         return .password(
@@ -566,4 +574,23 @@ extension ResourceFieldName {
   public static let totpSecretKey: ResourceFieldName = "secret_key"
   public static let totpDigits: ResourceFieldName = "digits"
   public static let totpPeriod: ResourceFieldName = "period"
+}
+
+extension WritableKeyPath where Root == Resource, Value == JSON {
+
+  fileprivate var isPasskeyHiddenField: Bool {
+    self == \.secret.private_key
+      || self == \.secret.algorithm
+      || self == \.secret.rp_id
+      || self == \.secret.credential_id
+      || self == \.secret.hmac_secret
+  }
+
+  fileprivate var isPasskeyMetaReadOnlyField: Bool {
+    self == \.meta.rp_id
+      || self == \.meta.rp_name
+      || self == \.meta.credential_id
+      || self == \.meta.user_handle
+      || self == \.meta.user_display_name
+  }
 }

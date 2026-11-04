@@ -32,25 +32,32 @@ public struct AutofillExtensionContext: Sendable {
 
   public var completeWithCredential: @MainActor (Credential) -> Void
   public var completeWithOneTimeCode: @MainActor (String) -> Void
+  public var completeWithPasskeyRegistration: @MainActor (PasskeyRegistrationResult) -> Void
+  public var completeWithPasskeyAssertion: @MainActor (PasskeyAssertionResult) -> Void
   public var completeWithError: @MainActor (TheError) -> Void
   public var cancelAndCloseExtension: @MainActor () -> Void
   public var requestedServiceIdentifiers: @MainActor () -> Array<ServiceIdentifier>
-  public var requestedCredentialKind: @MainActor () -> CredentialKind
+  /// What the system asked for in the current extension invocation.
+  public var request: @MainActor () -> Request
 
   public init(
     completeWithCredential: @escaping @MainActor (Credential) -> Void,
     completeWithOneTimeCode: @escaping @MainActor (String) -> Void,
+    completeWithPasskeyRegistration: @escaping @MainActor (PasskeyRegistrationResult) -> Void,
+    completeWithPasskeyAssertion: @escaping @MainActor (PasskeyAssertionResult) -> Void,
     completeWithError: @escaping @MainActor (TheError) -> Void,
     cancelAndCloseExtension: @escaping @MainActor () -> Void,
     requestedServiceIdentifiers: @escaping @MainActor () -> Array<ServiceIdentifier>,
-    requestedCredentialKind: @escaping @MainActor () -> CredentialKind
+    request: @escaping @MainActor () -> Request
   ) {
     self.completeWithCredential = completeWithCredential
     self.completeWithOneTimeCode = completeWithOneTimeCode
+    self.completeWithPasskeyRegistration = completeWithPasskeyRegistration
+    self.completeWithPasskeyAssertion = completeWithPasskeyAssertion
     self.completeWithError = completeWithError
     self.cancelAndCloseExtension = cancelAndCloseExtension
     self.requestedServiceIdentifiers = requestedServiceIdentifiers
-    self.requestedCredentialKind = requestedCredentialKind
+    self.request = request
   }
 }
 
@@ -66,6 +73,30 @@ extension AutofillExtensionContext {
     case password
     /// One-time code (TOTP).
     case oneTimeCode
+    /// Passkey (WebAuthn credential).
+    case passkey
+  }
+
+  /// Request of the current extension invocation.
+  public enum Request: Sendable, Equatable {
+
+    /// Credential picked by the user from a list filtered by the requested service identifiers.
+    case list(CredentialKind)
+    /// Credential already picked by the user in the QuickType bar or the system sheet,
+    /// completed without showing the list.
+    case picked(CredentialKind, CredentialRecordIdentifier)
+    /// Passkey registration or sign in requested in the system passkey sheet.
+    case passkey(PasskeyRequest)
+
+    public var credentialKind: CredentialKind {
+      switch self {
+      case .list(let kind), .picked(let kind, _):
+        return kind
+
+      case .passkey:
+        return .passkey
+      }
+    }
   }
 
   public struct Credential: Sendable {
@@ -90,16 +121,30 @@ extension AutofillExtensionContext: StaticFeature {
     Self(
       completeWithCredential: unimplemented1(),
       completeWithOneTimeCode: unimplemented1(),
+      completeWithPasskeyRegistration: unimplemented1(),
+      completeWithPasskeyAssertion: unimplemented1(),
       completeWithError: unimplemented1(),
       cancelAndCloseExtension: unimplemented0(),
       requestedServiceIdentifiers: unimplemented0(),
-      requestedCredentialKind: unimplemented0()
+      request: unimplemented0()
     )
   }
   #endif
 }
 
 extension AutofillExtensionContext {
+
+  @MainActor internal func requestedCredentialKind() -> CredentialKind {
+    self.request().credentialKind
+  }
+
+  /// Passkey sign in requested in the system sheet, the resources list is limited to passkeys able to sign it.
+  /// None for other requests.
+  @MainActor internal func listedPasskeyAssertion() -> PasskeyAssertionParameters? {
+    guard case .passkey(.assertion(let request)) = self.request()
+    else { return .none }
+    return request.parameters
+  }
 
   @MainActor internal func complete(
     with resource: Resource,
@@ -137,7 +182,66 @@ extension AutofillExtensionContext {
           )
         )()
       self.completeWithOneTimeCode(totp.otp.rawValue)
+
+    case .passkey:
+      // passkeys are signed with `completePasskeyAssertion`, their secret is never filled
+      throw
+        InternalInconsistency
+        .error("Passkey request completed with a resource")
     }
+  }
+
+  /// Signs the passkey sign in requested in the system sheet with the passkey picked from the resources list.
+  @MainActor internal func completePasskeyAssertion(
+    with resourceID: Resource.ID,
+    using features: Features
+  ) async throws {
+    guard case .passkey(.assertion(let request)) = self.request()
+    else {
+      throw
+        InternalInconsistency
+        .error("Passkey picked without a passkey sign in request")
+    }
+    try await self.completePasskeyAssertion(
+      request,
+      with: resourceID,
+      using: features
+    )
+  }
+
+  /// Signs the passkey sign in request with the passkey resource, the relying party gets the assertion.
+  @MainActor internal func completePasskeyAssertion(
+    _ request: PasskeyAssertionRequest,
+    with resourceID: Resource.ID,
+    using features: Features
+  ) async throws {
+    let passkeyCredentials: PasskeyCredentials = try features.instance()
+    let outcome: PasskeyAssertionOutcome = try await passkeyCredentials.signAssertion(
+      resourceID,
+      request.parameters
+    )
+    self.completeWithPasskeyAssertion(
+      .init(
+        relyingPartyID: request.relyingPartyID,
+        userHandle: outcome.userHandle,
+        clientDataHash: request.clientDataHash,
+        credentialID: outcome.credentialID,
+        authenticatorData: outcome.authenticatorData,
+        signature: outcome.signature
+      )
+    )
+  }
+}
+
+extension PasskeyAssertionRequest {
+
+  /// Parameters checked when signing, the passkey must match the relying party and credentials allowed by it.
+  internal var parameters: PasskeyAssertionParameters {
+    .init(
+      relyingPartyID: self.relyingPartyID,
+      clientDataHash: self.clientDataHash,
+      allowedCredentialIDs: self.allowedCredentialIDs
+    )
   }
 }
 

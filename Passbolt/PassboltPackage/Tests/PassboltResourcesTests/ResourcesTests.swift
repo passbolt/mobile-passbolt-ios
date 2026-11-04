@@ -22,6 +22,7 @@
 //
 
 import FeatureScopes
+import Resources
 import SessionData
 import TestExtensions
 import XCTest
@@ -112,6 +113,105 @@ final class ResourcesControllerTests: FeaturesTestCase {
     _ = try await feature.filteredResourcesList(testFilter)
 
     XCTAssertEqual(result.value, expectedResult)
+  }
+
+  func test_filteredResourcesList_requestsOnlySigningPasskeys_forPasskeySignIn() async throws {
+    let result: UnsafeSendable<ResourcesDatabaseFilter> = .init()
+    patch(
+      \ResourcesListFetchDatabaseOperation.execute,
+      with: { (input) async throws in
+        result.value = input
+        return .testResources
+      }
+    )
+    let matched: UnsafeSendable<PasskeyAssertionParameters> = .init()
+    patch(
+      \PasskeyCredentials.matching,
+      with: { (parameters: PasskeyAssertionParameters) async throws -> Array<PasskeyCredentialDSV> in
+        matched.value = parameters
+        return [
+          .init(
+            resourceID: .mock_2,
+            name: "webauthn.io",
+            passkey: .init(
+              relyingPartyID: "webauthn.io",
+              credentialID: Data([0x01, 0x02]),
+              userHandle: Data([0xFB, 0xFF]),
+              userName: "demo1"
+            )
+          )
+        ]
+      }
+    )
+    let assertion: PasskeyAssertionParameters = .init(
+      relyingPartyID: "webauthn.io",
+      clientDataHash: Data(repeating: 0xCD, count: 32),
+      allowedCredentialIDs: [Data([0x01, 0x02])]
+    )
+
+    let feature: ResourcesController = try testedInstance()
+
+    _ = try await feature.filteredResourcesList(
+      .init(
+        sorting: .nameAlphabetically,
+        otpOnly: true,
+        passkeyAssertion: assertion
+      )
+    )
+
+    // passkeys of other accounts or websites are not listed, they cannot sign the request
+    XCTAssertEqual(matched.value, assertion)
+    XCTAssertEqual(result.value?.includedResourceIDs, [.mock_2])
+    // a passkey request never lists TOTP resources
+    XCTAssertEqual(result.value?.includedTypeSlugs, [.v5Passkey])
+  }
+
+  func test_filteredResourcesList_requestsNoResources_withoutSigningPasskeys() async throws {
+    let result: UnsafeSendable<ResourcesDatabaseFilter> = .init()
+    patch(
+      \ResourcesListFetchDatabaseOperation.execute,
+      with: { (input) async throws in
+        result.value = input
+        return .init()
+      }
+    )
+    patch(
+      \PasskeyCredentials.matching,
+      with: always(Array<PasskeyCredentialDSV>())
+    )
+
+    let feature: ResourcesController = try testedInstance()
+
+    _ = try await feature.filteredResourcesList(
+      .init(
+        sorting: .nameAlphabetically,
+        passkeyAssertion: .init(
+          relyingPartyID: "webauthn.io",
+          clientDataHash: Data(repeating: 0xCD, count: 32),
+          allowedCredentialIDs: .init()
+        )
+      )
+    )
+
+    XCTAssertEqual(result.value?.includedResourceIDs, Set<Resource.ID>())
+  }
+
+  func test_filteredResourcesList_doesNotLimitResourceIDs_withoutPasskeySignIn() async throws {
+    let result: UnsafeSendable<ResourcesDatabaseFilter> = .init()
+    patch(
+      \ResourcesListFetchDatabaseOperation.execute,
+      with: { (input) async throws in
+        result.value = input
+        return .testResources
+      }
+    )
+
+    let feature: ResourcesController = try testedInstance()
+
+    _ = try await feature.filteredResourcesList(testFilter)
+
+    XCTAssertNotNil(result.value)
+    XCTAssertNil(result.value?.includedResourceIDs)
   }
 
   func test_filteredResourcesList_throws_onDatabaseError() async throws {

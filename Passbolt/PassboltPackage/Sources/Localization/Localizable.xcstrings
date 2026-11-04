@@ -6114,6 +6114,61 @@
         }
       }
     },
+    "autofill.extension.passkey.assertion.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in with a passkey"
+          }
+        }
+      }
+    },
+    "autofill.extension.passkey.registration.failed.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passkey was not saved"
+          }
+        }
+      }
+    },
+    "autofill.extension.passkey.unavailable.close.button" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        }
+      }
+    },
+    "autofill.extension.passkey.unavailable.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passkeys are not available"
+          }
+        }
+      }
+    },
+    "autofill.extension.passkey.website.label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Website"
+          }
+        }
+      }
+    },
     "autofill.extension.resource.list.section.all.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14565,6 +14620,105 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Недійсна конфігурація OTP."
+          }
+        }
+      }
+    },
+    "error.passkey.algorithm.unsupported" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This website does not accept passkeys supported by Passbolt."
+          }
+        }
+      }
+    },
+    "error.passkey.credential.excluded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A passkey for this account is already stored in Passbolt."
+          }
+        }
+      }
+    },
+    "error.passkey.other.account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This passkey belongs to another Passbolt account. Sign in to that account first."
+          }
+        }
+      }
+    },
+    "error.passkey.own.server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A passkey for your Passbolt server cannot be stored in Passbolt."
+          }
+        }
+      }
+    },
+    "error.passkey.request.mismatch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This passkey cannot be used for this website."
+          }
+        }
+      }
+    },
+    "error.passkey.secret.invalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The passkey secret is missing or invalid."
+          }
+        }
+      }
+    },
+    "error.passkey.server.unsupported" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Passbolt server does not support passkeys. Ask your administrator to update Passbolt."
+          }
+        }
+      }
+    },
+    "error.passkey.unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passkeys are not available."
+          }
+        }
+      }
+    },
+    "error.passkey.v5.disabled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passkeys require the new resource types. Ask your administrator to enable them in Passbolt."
           }
         }
       }
@@ -39086,6 +39240,28 @@
         }
       }
     },
+    "resource.delete.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This will permanently remove this password from your account."
+          }
+        }
+      }
+    },
+    "resource.delete.passkey.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This will permanently remove this passkey from your account. %@ keeps trusting this passkey until it is removed there too."
+          }
+        }
+      }
+    },
     "resource.delete.succeeded" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -42617,6 +42793,17 @@
         }
       }
     },
+    "resource.edit.field.rp_id.label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relying party"
+          }
+        }
+      }
+    },
     "resource.edit.field.totp.label" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -42934,6 +43121,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Введіть URI"
+          }
+        }
+      }
+    },
+    "resource.edit.field.user_display_name.label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display name"
           }
         }
       }
@@ -47428,6 +47626,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Примітка"
+          }
+        }
+      }
+    },
+    "resource.edit.section.passkey.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passkey"
           }
         }
       }

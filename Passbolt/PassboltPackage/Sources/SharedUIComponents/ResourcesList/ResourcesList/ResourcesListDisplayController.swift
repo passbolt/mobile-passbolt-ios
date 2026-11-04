@@ -205,4 +205,11 @@ extension ResourcesListDisplayController {
   internal var showResourceMenuCallback: (@Sendable (Resource.ID) async throws -> Void)? {
     self.context.resourceMenuAction
   }
+
+  /// None hides the add button, e.g. passkeys are never created from the list.
+  internal var createResourceAction: (@Sendable () async throws -> Void)? {
+    guard self.context.createResource != nil
+    else { return .none }
+    return self.createResource
+  }
 }

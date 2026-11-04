@@ -1,0 +1,65 @@
+//
+// Passbolt - Open source password manager for teams
+// Copyright (c) 2021 Passbolt SA
+//
+// This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General
+// Public License (AGPL) as published by the Free Software Foundation version 3.
+//
+// The name "Passbolt" is a registered trademark of Passbolt SA, and Passbolt SA hereby declines to grant a trademark
+// license to "Passbolt" pursuant to the GNU Affero General Public License version 3 Section 7(e), without a separate
+// agreement with Passbolt SA.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License along with this program. If not,
+// see GNU Affero General Public License v3 (http://www.gnu.org/licenses/agpl-3.0.html).
+//
+// @copyright     Copyright (c) Passbolt SA (https://www.passbolt.com)
+// @license       https://opensource.org/licenses/AGPL-3.0 AGPL License
+// @link          https://www.passbolt.com Passbolt (tm)
+// @since         v1.0
+//
+
+import Commons
+import struct Foundation.Data
+
+extension Resource {
+
+  /// Resource of the passkey type.
+  public var isPasskey: Bool {
+    self.type.specification.slug == .v5Passkey
+  }
+
+  /// Passkey attributes read from metadata, nil if this is not a valid passkey resource.
+  /// Missing required fields are initialized as empty strings, so empty values are rejected too.
+  public var passkey: PasskeyCredential? {
+    guard
+      self.isPasskey,
+      let relyingPartyID: String = self.meta.rp_id.stringValue,
+      !relyingPartyID.isEmpty,
+      let credentialIDString: String = self.meta.credential_id.stringValue,
+      let credentialID: Data = .init(base64URLEncoded: credentialIDString),
+      !credentialID.isEmpty,
+      let userHandleString: String = self.meta.user_handle.stringValue,
+      let userHandle: Data = .init(base64URLEncoded: userHandleString),
+      !userHandle.isEmpty
+    else { return nil }
+    return .init(
+      relyingPartyID: relyingPartyID,
+      credentialID: credentialID,
+      userHandle: userHandle,
+      userName: self.meta.username.stringValue ?? ""
+    )
+  }
+
+  /// PKCS#8 DER of the ES256 private key, nil if the secret is not fetched or is invalid.
+  public var passkeyPrivateKey: Data? {
+    guard
+      self.isPasskey,
+      self.secret.algorithm.stringValue == PasskeyCredential.es256AlgorithmName,
+      let privateKeyString: String = self.secret.private_key.stringValue
+    else { return nil }
+    return .init(base64URLEncoded: privateKeyString)
+  }
+}

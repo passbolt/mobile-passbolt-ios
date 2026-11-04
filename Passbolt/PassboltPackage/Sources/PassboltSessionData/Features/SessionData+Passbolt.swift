@@ -40,6 +40,7 @@ extension SessionData {
     features: Features
   ) throws -> Self {
     let configuration: SessionConfiguration = try features.sessionConfiguration()
+    let account: Account = try features.sessionAccount()
 
     let time: OSTime = features.instance()
     let session: Session = try features.instance()
@@ -54,6 +55,7 @@ extension SessionData {
     let metadataSettings: MetadataSettingsService = try features.instance()
     let resourceUpdater: ResourceUpdater = try features.instance()
     let resourcesListFetchDatabaseOperation: ResourcesListFetchDatabaseOperation = try features.instance()
+    let passkeysFetchDatabaseOperation: PasskeysFetchDatabaseOperation = try features.instance()
     let credentialIdentityStore: OSCredentialIdentityStore = features.instance()
 
     // when diffing endpoint becomes available
@@ -192,6 +194,32 @@ extension SessionData {
       }
     }
 
+    /// Passkeys are registered from metadata only, no secret is needed.
+    /// Passkeys of the Passbolt server itself are skipped, signing them is refused,
+    /// so the system sheet must not offer them.
+    @Sendable nonisolated func loadPasskeyIdentities() async throws
+      -> Array<OSCredentialIdentityStore.CredentialIdentity>
+    {
+      try await passkeysFetchDatabaseOperation()
+        .filter { (item: PasskeyCredentialDSV) -> Bool in
+          !account.isServer(relyingPartyID: item.passkey.relyingPartyID)
+        }
+        .map {
+          (item: PasskeyCredentialDSV) -> OSCredentialIdentityStore.CredentialIdentity in
+          .passkey(
+            relyingPartyID: item.passkey.relyingPartyID,
+            userName: item.passkey.userName,
+            credentialID: item.passkey.credentialID,
+            userHandle: item.passkey.userHandle,
+            recordIdentifier: CredentialRecordIdentifier(
+              accountID: account.localID,
+              resourceID: item.resourceID
+            )
+            .rawValue
+          )
+        }
+    }
+
     @Sendable nonisolated func refreshAutofillIdentities() async {
       do {
         let otpResources: Array<ResourceListItemDSV> = try await resourcesListFetchDatabaseOperation(
@@ -201,19 +229,27 @@ extension SessionData {
           )
         )
         // one identity for each distinct domain of all resource URIs
-        let identities: Array<OSCredentialIdentityStore.CredentialIdentity> = otpResources.flatMap {
+        let otpIdentities: Array<OSCredentialIdentityStore.CredentialIdentity> = otpResources.flatMap {
           (resource: ResourceListItemDSV) -> Array<OSCredentialIdentityStore.CredentialIdentity> in
           let domains: OrderedSet<String> = .init(resource.uris.compactMap(autofillDomain(from:)))
           return domains.map { (domain: String) -> OSCredentialIdentityStore.CredentialIdentity in
             .oneTimeCode(
               domain: domain,
               label: resource.name,
-              recordIdentifier: resource.id.rawValue.rawValue.uuidString.lowercased()
+              recordIdentifier: CredentialRecordIdentifier(
+                accountID: account.localID,
+                resourceID: resource.id
+              )
+              .rawValue
             )
           }
         }
-        await credentialIdentityStore.replaceIdentities(identities)
-        Diagnostics.logger.info("Registered \(identities.count) one-time code autofill identities.")
+        let passkeyIdentities: Array<OSCredentialIdentityStore.CredentialIdentity> = try await loadPasskeyIdentities()
+        // replacing clears the whole store, all identity kinds have to be registered at once
+        await credentialIdentityStore.replaceIdentities(otpIdentities + passkeyIdentities)
+        Diagnostics.logger.info(
+          "Registered \(otpIdentities.count) one-time code and \(passkeyIdentities.count) passkey autofill identities."
+        )
       }
       catch {
         error.logged()
@@ -265,6 +301,7 @@ extension SessionData {
         lastUpdate.mutate { (lastUpdate: inout Timestamp) in
           lastUpdate = time.timestamp()
         }
+        await refreshAutofillIdentities()
       }
       .value
     }

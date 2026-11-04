@@ -96,6 +96,10 @@ final class SessionDataRefreshRequestsTests: FeaturesTestCase {
       \OSCredentialIdentityStore.replaceIdentities,
       with: always(Void())
     )
+    patch(
+      \PasskeysFetchDatabaseOperation.execute,
+      with: always([])
+    )
     // Resolvable but unused while metadata is disabled.
     usePlaceholder(for: MetadataKeysService.self)
     usePlaceholder(for: MetadataSettingsService.self)

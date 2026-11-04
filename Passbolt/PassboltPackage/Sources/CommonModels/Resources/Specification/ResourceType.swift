@@ -392,6 +392,39 @@ extension ResourceType {
       for fieldSpecification in self.specification.secretFields {
         try fieldSpecification.validate(resource.secret[dynamicMember: fieldSpecification.specificationName.rawValue])
       }
+      if self.specification.slug == .v5Passkey {
+        try self.validatePasskeySecretMatchesMetadata(resource)
+      }  // else no cross field rules
+    }
+  }
+
+  /// Passkey identifiers are duplicated in the secret to bind it to the metadata, both copies have to be equal.
+  private func validatePasskeySecretMatchesMetadata(
+    _ resource: Resource
+  ) throws {
+    let pairedPaths: Array<(secret: Resource.FieldPath, meta: Resource.FieldPath)> = [
+      (secret: \.secret.rp_id, meta: \.meta.rp_id),
+      (secret: \.secret.credential_id, meta: \.meta.credential_id),
+    ]
+    for paths: (secret: Resource.FieldPath, meta: Resource.FieldPath) in pairedPaths {
+      let secretValue: JSON = resource[keyPath: paths.secret]
+      guard secretValue != resource[keyPath: paths.meta]
+      else { continue }  // values match
+
+      guard let fieldSpecification: ResourceFieldSpecification = self.fieldSpecification(for: paths.secret)
+      else {
+        throw
+          InvalidInputData
+          .error(message: "Passkey secret does not match its metadata")
+      }
+      throw
+        InvalidResourceField
+        .custom(
+          "Passkey secret does not match its metadata",
+          specification: fieldSpecification,
+          path: paths.secret,
+          value: secretValue
+        )
     }
   }
 }

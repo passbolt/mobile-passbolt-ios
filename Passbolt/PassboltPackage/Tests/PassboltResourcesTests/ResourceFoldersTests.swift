@@ -23,6 +23,7 @@
 
 import DatabaseOperations
 import FeatureScopes
+import Resources
 import SessionData
 import TestExtensions
 
@@ -299,5 +300,94 @@ final class ResourceFoldersTests: LoadableFeatureTestCase<ResourceFolders>, @unc
     _ = try await feature.filteredFolderContent(filter)
 
     XCTAssertEqual(requestedTypes.get(\.self), Set<ResourceSpecification.Slug>())
+  }
+
+  func test_filteredFolderContent_requestsOnlySigningPasskeys_forPasskeySignIn() async throws {
+    let requested: CriticalState<ResourcesDatabaseFilter?> = .init(.none)
+    patch(
+      \ResourceFoldersListFetchDatabaseOperation.execute,
+      with: always(Array<ResourceFolderListItemDSV>())
+    )
+    patch(
+      \ResourcesListFetchDatabaseOperation.execute,
+      with: { (filter: ResourcesDatabaseFilter) -> Array<ResourceListItemDSV> in
+        requested.set(filter)
+        return []
+      }
+    )
+    let matched: CriticalState<PasskeyAssertionParameters?> = .init(.none)
+    patch(
+      \PasskeyCredentials.matching,
+      with: { (parameters: PasskeyAssertionParameters) -> Array<PasskeyCredentialDSV> in
+        matched.set(parameters)
+        return [
+          .init(
+            resourceID: .mock_2,
+            name: "webauthn.io",
+            passkey: .init(
+              relyingPartyID: "webauthn.io",
+              credentialID: Data([0x01, 0x02]),
+              userHandle: Data([0xFB, 0xFF]),
+              userName: "demo1"
+            )
+          )
+        ]
+      }
+    )
+    let assertion: PasskeyAssertionParameters = .init(
+      relyingPartyID: "webauthn.io",
+      clientDataHash: Data(repeating: 0xCD, count: 32),
+      allowedCredentialIDs: [Data([0x01, 0x02])]
+    )
+
+    let filter: ResourceFoldersFilter = .init(
+      sorting: .nameAlphabetically,
+      text: "",
+      folderID: .mock_1,
+      flattenContent: false,
+      permissions: .init(),
+      otpOnly: true,
+      passkeyAssertion: assertion
+    )
+
+    let feature: ResourceFolders = try self.testedInstance()
+
+    _ = try await feature.filteredFolderContent(filter)
+
+    // passkeys of other accounts or websites are not listed, they cannot sign the request
+    XCTAssertEqual(matched.get(\.self), assertion)
+    XCTAssertEqual(requested.get(\.self)?.includedResourceIDs, [.mock_2])
+    // a passkey request never lists TOTP resources
+    XCTAssertEqual(requested.get(\.self)?.includedTypeSlugs, [.v5Passkey])
+  }
+
+  func test_filteredFolderContent_doesNotLimitResourceIDs_withoutPasskeySignIn() async throws {
+    let requested: CriticalState<ResourcesDatabaseFilter?> = .init(.none)
+    patch(
+      \ResourceFoldersListFetchDatabaseOperation.execute,
+      with: always(Array<ResourceFolderListItemDSV>())
+    )
+    patch(
+      \ResourcesListFetchDatabaseOperation.execute,
+      with: { (filter: ResourcesDatabaseFilter) -> Array<ResourceListItemDSV> in
+        requested.set(filter)
+        return []
+      }
+    )
+
+    let filter: ResourceFoldersFilter = .init(
+      sorting: .nameAlphabetically,
+      text: "",
+      folderID: .mock_1,
+      flattenContent: false,
+      permissions: .init()
+    )
+
+    let feature: ResourceFolders = try self.testedInstance()
+
+    _ = try await feature.filteredFolderContent(filter)
+
+    XCTAssertNotNil(requested.get(\.self))
+    XCTAssertNil(requested.get(\.self)?.includedResourceIDs)
   }
 }

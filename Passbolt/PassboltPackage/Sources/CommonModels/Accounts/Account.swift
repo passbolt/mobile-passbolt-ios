@@ -23,6 +23,8 @@
 
 import Commons
 
+import struct Foundation.URL
+
 // Immutable part of account, used to identify account and associated server.
 // WARNING: Do not add new or rename fields in this structure
 // - it will cause data wipe on devices after update.
@@ -46,6 +48,19 @@ public struct Account {
     self.domain = domain
     self.userID = userID
     self.fingerprint = fingerprint
+  }
+}
+
+extension Account {
+
+  /// The system gives autofill only the relying party ID, never the page URL,
+  /// so the server is recognized by its host and not by the full account URL with its path.
+  /// Account domains always carry a scheme, so the host is known.
+  /// Instances sharing a host (organizations under one domain) cannot be told apart and all match.
+  public func isServer(
+    relyingPartyID: String
+  ) -> Bool {
+    URL(string: self.domain.rawValue)?.host?.lowercased() == relyingPartyID.lowercased()
   }
 }
 

@@ -45,7 +45,7 @@ public struct ResourcesListDisplayView: ControlledView {
         refreshAction: self.controller.refresh,
         refreshSource: self.controller.refreshSource,
         loadMoreAction: self.controller.loadMore,
-        createAction: self.controller.createResource,
+        createAction: self.controller.createResourceAction,
         resourceTapAction: self.controller.selectResource,
         resourceMenuAction: self.controller.showResourceMenuCallback,
         showsOneTimeCodes: self.controller.showsOneTimeCodes

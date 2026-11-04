@@ -1,0 +1,201 @@
+//
+// Passbolt - Open source password manager for teams
+// Copyright (c) 2021 Passbolt SA
+//
+// This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General
+// Public License (AGPL) as published by the Free Software Foundation version 3.
+//
+// The name "Passbolt" is a registered trademark of Passbolt SA, and Passbolt SA hereby declines to grant a trademark
+// license to "Passbolt" pursuant to the GNU Affero General Public License version 3 Section 7(e), without a separate
+// agreement with Passbolt SA.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License along with this program. If not,
+// see GNU Affero General Public License v3 (http://www.gnu.org/licenses/agpl-3.0.html).
+//
+// @copyright     Copyright (c) Passbolt SA (https://www.passbolt.com)
+// @license       https://opensource.org/licenses/AGPL-3.0 AGPL License
+// @link          https://www.passbolt.com Passbolt (tm)
+// @since         v1.0
+//
+
+import CryptoKit
+import XCTest
+
+@testable import Crypto
+
+// swift-format-ignore: AlwaysUseLowerCamelCase
+final class PasskeyAuthenticatorTests: XCTestCase {
+
+  private let relyingPartyID: String = "webauthn.io"
+  private let clientDataHash: Data = .init(SHA256.hash(data: Data("client data".utf8)))
+  private var generator: SystemRandomNumberGenerator = .init()
+
+  // MARK: - authenticatorData
+
+  func test_authenticatorData_forAssertion_hasRelyingPartyHashFlagsAndZeroCounter() {
+    let data: Data = PasskeyAuthenticator.authenticatorData(
+      relyingPartyID: self.relyingPartyID,
+      userVerified: true,
+      attestedCredentialData: .none
+    )
+
+    XCTAssertEqual(data.count, 37)
+    XCTAssertEqual(data.prefix(32), Data(SHA256.hash(data: Data(self.relyingPartyID.utf8))))
+    XCTAssertEqual(data[32], 0x1D)  // UP | UV | BE | BS
+    XCTAssertEqual(data.suffix(4), Data([0x00, 0x00, 0x00, 0x00]))
+  }
+
+  func test_authenticatorData_withoutUserVerification_doesNotSetUV() {
+    let data: Data = PasskeyAuthenticator.authenticatorData(
+      relyingPartyID: self.relyingPartyID,
+      userVerified: false,
+      attestedCredentialData: .none
+    )
+
+    XCTAssertEqual(data[32], 0x19)  // UP | BE | BS
+  }
+
+  // MARK: - Registration
+
+  func test_supportsES256_acceptsMissingOrListedES256_only() {
+    XCTAssertTrue(PasskeyAuthenticator.supportsES256([]))
+    XCTAssertTrue(PasskeyAuthenticator.supportsES256([-257, -7]))
+    XCTAssertFalse(PasskeyAuthenticator.supportsES256([-257, -8]))
+  }
+
+  func test_makeCredential_producesNoneAttestation_withAttestedCredentialData() {
+    let registration: PasskeyAuthenticator.Registration = PasskeyAuthenticator.makeCredential(
+      relyingPartyID: self.relyingPartyID,
+      using: &self.generator
+    )
+    let attestation: Data = registration.attestationObject
+
+    XCTAssertEqual(registration.credentialID.count, 32)
+
+    // {"fmt": "none", "attStmt": {}, "authData": h'...'}
+    var header: Data = .init([0xA3, 0x63])
+    header.append(contentsOf: Array("fmt".utf8))
+    header.append(0x64)
+    header.append(contentsOf: Array("none".utf8))
+    header.append(0x67)
+    header.append(contentsOf: Array("attStmt".utf8))
+    header.append(0xA0)
+    header.append(0x68)
+    header.append(contentsOf: Array("authData".utf8))
+    XCTAssertEqual(attestation.prefix(header.count), header)
+
+    // authData: 37 bytes + AAGUID (16) + length (2) + credential ID (32) + COSE key (77) = 164 = 0xA4
+    let authDataHeaderIndex: Int = header.count
+    XCTAssertEqual(attestation[authDataHeaderIndex], 0x58)
+    XCTAssertEqual(attestation[authDataHeaderIndex + 1], 0xA4)
+    let authData: Data = attestation.suffix(from: authDataHeaderIndex + 2)
+    XCTAssertEqual(authData.count, 164)
+
+    let bytes: Array<UInt8> = Array(authData)
+    XCTAssertEqual(bytes[32], 0x5D)  // UP | UV | BE | BS | AT
+    XCTAssertEqual(Data(bytes[37 ..< 53]), PasskeyAuthenticator.aaguid)
+    XCTAssertEqual(Array(bytes[53 ..< 55]), [0x00, 0x20])
+    XCTAssertEqual(Data(bytes[55 ..< 87]), registration.credentialID)
+    // COSE_Key {1: 2, 3: -7, -1: 1, -2: x, -3: y}
+    XCTAssertEqual(Array(bytes[87 ..< 97]), [0xA5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20])
+  }
+
+  func test_makeCredential_storesPrivateKeyMatchingAttestedPublicKey() throws {
+    let registration: PasskeyAuthenticator.Registration = PasskeyAuthenticator.makeCredential(
+      relyingPartyID: self.relyingPartyID,
+      using: &self.generator
+    )
+    let privateKey: P256.Signing.PrivateKey = try .init(derRepresentation: registration.privateKey)
+    let coseKey: Data = PasskeyAuthenticator.coseKey(for: privateKey.publicKey)
+
+    XCTAssertEqual(registration.attestationObject.suffix(coseKey.count), coseKey)
+  }
+
+  func test_makeCredential_storesPrivateKey_asPKCS8() {
+    let registration: PasskeyAuthenticator.Registration = PasskeyAuthenticator.makeCredential(
+      relyingPartyID: self.relyingPartyID,
+      using: &self.generator
+    )
+
+    // the key format is shared with other clients, SEC1 DER would also be accepted by CryptoKit when reading
+    XCTAssertEqual(registration.privateKey.count, 138)
+    // SEQUENCE (135 bytes), INTEGER 0 (version), SEQUENCE (algorithm identifier)
+    XCTAssertEqual(Array(registration.privateKey.prefix(8)), [0x30, 0x81, 0x87, 0x02, 0x01, 0x00, 0x30, 0x13])
+  }
+
+  func test_makeCredential_generatesUniqueCredentials() {
+    let first: PasskeyAuthenticator.Registration = PasskeyAuthenticator.makeCredential(
+      relyingPartyID: self.relyingPartyID,
+      using: &self.generator
+    )
+    let second: PasskeyAuthenticator.Registration = PasskeyAuthenticator.makeCredential(
+      relyingPartyID: self.relyingPartyID,
+      using: &self.generator
+    )
+
+    XCTAssertNotEqual(first.credentialID, second.credentialID)
+    XCTAssertNotEqual(first.privateKey, second.privateKey)
+  }
+
+  func test_makeCredential_takesCredentialID_fromGenerator() {
+    var generator: SequenceGenerator = .init(
+      values: [0x0807_0605_0403_0201, 0x100F_0E0D_0C0B_0A09, 0x1817_1615_1413_1211, 0x201F_1E1D_1C1B_1A19]
+    )
+    let registration: PasskeyAuthenticator.Registration = PasskeyAuthenticator.makeCredential(
+      relyingPartyID: self.relyingPartyID,
+      using: &generator
+    )
+
+    XCTAssertEqual(registration.credentialID, Data(0x01 ... 0x20))
+  }
+
+  // MARK: - Assertion
+
+  func test_signAssertion_producesSignatureVerifiableWithRegisteredKey() throws {
+    let registration: PasskeyAuthenticator.Registration = PasskeyAuthenticator.makeCredential(
+      relyingPartyID: self.relyingPartyID,
+      using: &self.generator
+    )
+
+    let assertion: PasskeyAuthenticator.Assertion = try PasskeyAuthenticator.signAssertion(
+      relyingPartyID: self.relyingPartyID,
+      clientDataHash: self.clientDataHash,
+      privateKey: registration.privateKey
+    )
+
+    let publicKey: P256.Signing.PublicKey = try P256.Signing
+      .PrivateKey(
+        derRepresentation: registration.privateKey
+      )
+      .publicKey
+    let signature: P256.Signing.ECDSASignature = try .init(derRepresentation: assertion.signature)
+    var signedData: Data = assertion.authenticatorData
+    signedData.append(self.clientDataHash)
+    XCTAssertTrue(publicKey.isValidSignature(signature, for: signedData))
+    // no attested credential data in assertions
+    XCTAssertEqual(assertion.authenticatorData.count, 37)
+    XCTAssertEqual(assertion.authenticatorData[32], 0x1D)  // UP | UV | BE | BS
+  }
+
+  func test_signAssertion_fails_withInvalidPrivateKey() {
+    XCTAssertThrowsError(
+      try PasskeyAuthenticator.signAssertion(
+        relyingPartyID: self.relyingPartyID,
+        clientDataHash: self.clientDataHash,
+        privateKey: Data([0x00, 0x01])
+      )
+    )
+  }
+}
+
+private struct SequenceGenerator: RandomNumberGenerator {
+
+  var values: Array<UInt64>
+
+  mutating func next() -> UInt64 {
+    self.values.removeFirst()
+  }
+}

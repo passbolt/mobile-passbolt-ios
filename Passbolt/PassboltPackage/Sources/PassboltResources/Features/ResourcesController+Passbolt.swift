@@ -44,7 +44,11 @@ extension ResourcesController {
     @Sendable nonisolated func filteredResourcesList(
       _ filter: ResourcesFilter
     ) async throws -> Array<ResourceListItemDSV> {
-      try await resourcesListFetchDatabaseOperation(
+      let passkeyResourceIDs: Set<Resource.ID>? = try await PasskeyCredentials.signableResourceIDs(
+        for: filter.passkeyAssertion,
+        using: features
+      )
+      return try await resourcesListFetchDatabaseOperation(
         .init(
           sorting: {
             switch filter.sorting {
@@ -59,16 +63,11 @@ extension ResourcesController {
           }(),
           text: filter.text,
           favoriteOnly: filter.favoriteOnly,
-          includedTypeSlugs: filter.otpOnly
-            ? ResourceSpecification.Slug.allTOTPTypes
-            : [],
-          excludedTypeSlugs: isInExtensionContext
-            ? [
-              .v5PinCode,
-              .v5CustomFields,
-              .v5StandaloneNote,
-            ]
-            : [],
+          includedTypeSlugs: ResourceSpecification.Slug.listedTypes(
+            otpOnly: filter.otpOnly,
+            passkeyOnly: filter.passkeyAssertion != .none
+          ),
+          includedResourceIDs: passkeyResourceIDs,
           permissions: Set(filter.permissions),
           tags: filter.tags,
           userGroups: filter.userGroups,
@@ -97,6 +96,64 @@ extension ResourcesController {
       filteredResourcesList: filteredResourcesList(_:),
       delete: delete(resourceID:)
     )
+  }
+}
+
+extension PasskeyCredentials {
+
+  /// Resources of passkeys able to sign the assertion, none when the list is not limited to passkeys.
+  /// Computed for each list fetch, users hold few passkeys and the set changes only with a data refresh.
+  internal static func signableResourceIDs(
+    for parameters: PasskeyAssertionParameters?,
+    using features: Features
+  ) async throws -> Set<Resource.ID>? {
+    guard let parameters: PasskeyAssertionParameters = parameters
+    else { return .none }
+    let passkeyCredentials: PasskeyCredentials = try await features.instance()
+    return Set(
+      try await passkeyCredentials.matching(parameters)
+        .map { (passkey: PasskeyCredentialDSV) -> Resource.ID in
+          passkey.resourceID
+        }
+    )
+  }
+}
+
+extension ResourceSpecification.Slug {
+
+  /// Resource types a list is limited to, empty when all types are listed.
+  /// Passkeys are listed in the extension only to sign in with them.
+  internal static func listedTypes(
+    otpOnly: Bool,
+    passkeyOnly: Bool
+  ) -> Set<ResourceSpecification.Slug> {
+    if passkeyOnly {
+      return [.v5Passkey]
+    }
+    else if otpOnly {
+      return ResourceSpecification.Slug.allTOTPTypes
+    }
+    else if isInExtensionContext {
+      return ResourceSpecification.Slug.autofillTypes
+    }
+    else {
+      return .init()
+    }
+  }
+
+  /// Resource types listed in the autofill extension, the ones it can fill.
+  /// Listed explicitly, so a type added later stays hidden in the extension until it is added here.
+  internal static var autofillTypes: Set<ResourceSpecification.Slug> {
+    [
+      .password,
+      .passwordWithDescription,
+      .totp,
+      .passwordWithTOTP,
+      .v5Default,
+      .v5DefaultWithTOTP,
+      .v5StandaloneTOTP,
+      .v5Password,
+    ]
   }
 }
 

@@ -658,6 +658,7 @@ let package = Package(
         "FeatureScopes",
         // Modules
         "Accounts",
+        "Crypto",
         "Session",
         "SessionData",
         "DatabaseOperations",

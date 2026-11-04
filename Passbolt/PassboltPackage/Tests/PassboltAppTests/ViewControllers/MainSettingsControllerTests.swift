@@ -22,6 +22,7 @@
 //
 
 import FeatureScopes
+import OSFeatures
 import TestExtensions
 
 @testable import PassboltApp
@@ -39,6 +40,29 @@ final class MainSettingsControllerTests: FeaturesTestCase {
       )
     )
     set(SettingsScope.self)
+  }
+
+  func test_signOut_clearsAutofillSuggestions_andClosesSession() async throws {
+    let identitiesRemoved: CriticalState<Bool> = .init(false)
+    patch(
+      \OSCredentialIdentityStore.removeAllIdentities,
+      with: {
+        identitiesRemoved.set(true)
+      }
+    )
+    let closedAccount: CriticalState<Account?> = .init(.none)
+    patch(
+      \Session.close,
+      with: { (account: Account?) in
+        closedAccount.set(account)
+      }
+    )
+
+    let tested: MainSettingsViewController = try self.testedInstance()
+    await tested.signOut()
+
+    XCTAssertTrue(identitiesRemoved.get(\.self))
+    XCTAssertEqual(closedAccount.get(\.self), Account.mock_ada)
   }
 
   func test_navigateToAccountsSettings_performsNavigation() async {

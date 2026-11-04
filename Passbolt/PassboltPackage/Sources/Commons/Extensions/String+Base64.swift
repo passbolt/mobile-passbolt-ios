@@ -24,17 +24,14 @@
 import Foundation
 
 extension String {
-  // Decode base64 url encoded
+
+  /// Decodes base64url (RFC 4648 §5) with or without padding.
   public func base64DecodeFromURLEncoded(
-    options: Data.Base64DecodingOptions = []
+    options: Data.Base64DecodingOptions = .init()
   ) -> Data? {
-    var result: String =
-      self
-      .replacingOccurrences(of: "-", with: "+")
-      .replacingOccurrences(of: "_", with: "/")
-
-    result += String(repeating: "=", count: result.count % 4)
-
-    return .init(base64Encoded: result, options: options)
+    Data(
+      base64URLEncoded: self,
+      options: options
+    )
   }
 }

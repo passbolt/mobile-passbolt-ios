@@ -95,8 +95,114 @@ final class AutofillExtensionContextCompletionTests: FeaturesTestCase {
     XCTAssertNil(self.completedCode.get(\.self))
   }
 
+  @MainActor func test_complete_withPasskeyKind_throws_withoutCompleting() {
+    XCTAssertThrowsError(
+      try self.context(kind: .passkey)
+        .complete(with: .mock_1, using: self.testedFeatures)
+    ) { (error: Error) in
+      XCTAssertTrue(error is InternalInconsistency)
+    }
+    XCTAssertNil(self.completedCredential.get(\.self))
+    XCTAssertNil(self.completedCode.get(\.self))
+  }
+
+  @MainActor func test_completePasskeyAssertion_signsPickedResource_withSystemRequest() async throws {
+    let signed: CriticalState<PasskeyAssertionParameters?> = .init(.none)
+    let signedResourceID: CriticalState<Resource.ID?> = .init(.none)
+    patch(
+      \PasskeyCredentials.signAssertion,
+      with: { (resourceID: Resource.ID, parameters: PasskeyAssertionParameters) -> PasskeyAssertionOutcome in
+        signedResourceID.set(resourceID)
+        signed.set(parameters)
+        return .init(
+          userHandle: Data([0xFB, 0xFF]),
+          credentialID: Data([0x01, 0x02]),
+          authenticatorData: Data([0x0A]),
+          signature: Data([0x0B])
+        )
+      }
+    )
+    let completed: CriticalState<PasskeyAssertionResult?> = .init(.none)
+    var context: AutofillExtensionContext = self.context(request: .passkey(.assertion(self.assertionRequest)))
+    context.completeWithPasskeyAssertion = { (result: PasskeyAssertionResult) in
+      completed.set(result)
+    }
+
+    try await context.completePasskeyAssertion(with: .mock_2, using: self.testedFeatures)
+
+    XCTAssertEqual(signedResourceID.get(\.self), .mock_2)
+    XCTAssertEqual(
+      signed.get(\.self),
+      PasskeyAssertionParameters(
+        relyingPartyID: "webauthn.io",
+        clientDataHash: Data(repeating: 0xCD, count: 32),
+        allowedCredentialIDs: [Data([0x01, 0x02])]
+      )
+    )
+    XCTAssertEqual(
+      completed.get(\.self),
+      PasskeyAssertionResult(
+        relyingPartyID: "webauthn.io",
+        userHandle: Data([0xFB, 0xFF]),
+        clientDataHash: Data(repeating: 0xCD, count: 32),
+        credentialID: Data([0x01, 0x02]),
+        authenticatorData: Data([0x0A]),
+        signature: Data([0x0B])
+      )
+    )
+  }
+
+  @MainActor func test_completePasskeyAssertion_throws_withoutSigning_forOtherRequests() async throws {
+    patch(
+      \PasskeyCredentials.signAssertion,
+      with: { (_: Resource.ID, _: PasskeyAssertionParameters) -> PasskeyAssertionOutcome in
+        XCTFail("Passkey must not be signed without a passkey sign in request")
+        throw MockIssue.error()
+      }
+    )
+
+    await verifyIf(
+      try await self.context(kind: .password)
+        .completePasskeyAssertion(with: .mock_2, using: self.testedFeatures),
+      throws: InternalInconsistency.self
+    )
+  }
+
+  @MainActor func test_listedPasskeyAssertion_isSystemRequest_forPasskeySignIn() {
+    let context: AutofillExtensionContext = self.context(request: .passkey(.assertion(self.assertionRequest)))
+
+    XCTAssertEqual(
+      context.listedPasskeyAssertion(),
+      PasskeyAssertionParameters(
+        relyingPartyID: "webauthn.io",
+        clientDataHash: Data(repeating: 0xCD, count: 32),
+        allowedCredentialIDs: [Data([0x01, 0x02])]
+      )
+    )
+  }
+
+  @MainActor func test_listedPasskeyAssertion_isNone_forOtherRequests() {
+    XCTAssertNil(self.context(kind: .password).listedPasskeyAssertion())
+    XCTAssertNil(self.context(kind: .oneTimeCode).listedPasskeyAssertion())
+  }
+
+  private var assertionRequest: PasskeyAssertionRequest {
+    .init(
+      relyingPartyID: "webauthn.io",
+      clientDataHash: Data(repeating: 0xCD, count: 32),
+      allowedCredentialIDs: [Data([0x01, 0x02])],
+      recordIdentifier: .none
+    )
+  }
+
   private func context(
     kind: AutofillExtensionContext.CredentialKind
+  ) -> AutofillExtensionContext {
+    self.context(request: .list(kind))
+  }
+
+  private func context(
+    request: AutofillExtensionContext.Request
   ) -> AutofillExtensionContext {
     let completedCredential: CriticalState<AutofillExtensionContext.Credential?> = self.completedCredential
     let completedCode: CriticalState<String?> = self.completedCode
@@ -107,6 +213,12 @@ final class AutofillExtensionContextCompletionTests: FeaturesTestCase {
       completeWithOneTimeCode: { (code: String) in
         completedCode.set(code)
       },
+      completeWithPasskeyRegistration: { (_: PasskeyRegistrationResult) in
+        XCTFail("Unexpected passkey registration")
+      },
+      completeWithPasskeyAssertion: { (_: PasskeyAssertionResult) in
+        XCTFail("Unexpected passkey assertion")
+      },
       completeWithError: { (_: TheError) in
         XCTFail("Unexpected completion with error")
       },
@@ -114,7 +226,7 @@ final class AutofillExtensionContextCompletionTests: FeaturesTestCase {
         XCTFail("Unexpected cancellation")
       },
       requestedServiceIdentifiers: { .init() },
-      requestedCredentialKind: { kind }
+      request: { request }
     )
   }
 }

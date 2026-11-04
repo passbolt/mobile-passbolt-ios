@@ -77,6 +77,12 @@ internal enum PassboltAppPreviews {
       ),
       .init(
         module: module,
+        name: "ResourceDetailsPasskey",
+        layout: .device,
+        view: { AnyView(await ResourceDetailsView_Previews.makePasskeySnapshotPreview()) }
+      ),
+      .init(
+        module: module,
         name: "MainSettings",
         layout: .device,
         view: { AnyView(await MainSettingsView_Previews.makeSnapshotPreview()) }

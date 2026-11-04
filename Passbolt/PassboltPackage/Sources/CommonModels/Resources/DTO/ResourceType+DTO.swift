@@ -60,6 +60,8 @@ extension ResourceTypeDTO: Decodable {
       specification = .v5StandaloneNote
     case .v5PinCode:
       specification = .v5PinCode
+    case .v5Passkey:
+      specification = .v5Passkey
     case _:
       specification = .placeholder
     }

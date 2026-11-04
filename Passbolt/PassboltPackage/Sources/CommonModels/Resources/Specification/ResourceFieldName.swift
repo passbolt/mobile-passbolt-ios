@@ -46,6 +46,10 @@ extension ResourceFieldName {
       return "otp.edit.form.field.secret.title"
     case .pinCode:
       return "resource.edit.field.pin_code.label"
+    case .passkeyRelyingPartyID:
+      return "resource.edit.field.rp_id.label"
+    case .passkeyUserDisplayName:
+      return "resource.edit.field.user_display_name.label"
     default:
       return .raw(self.rawValue)
     }
@@ -108,5 +112,13 @@ extension ResourceFieldName {
   public static let appearance: ResourceFieldName = "appearance"
   public static let customFields: ResourceFieldName = "custom_fields"
   public static let pinCode: ResourceFieldName = "pin_code"
+  public static let passkeyRelyingPartyID: ResourceFieldName = "rp_id"
+  public static let passkeyRelyingPartyName: ResourceFieldName = "rp_name"
+  public static let passkeyCredentialID: ResourceFieldName = "credential_id"
+  public static let passkeyUserHandle: ResourceFieldName = "user_handle"
+  public static let passkeyUserDisplayName: ResourceFieldName = "user_display_name"
+  public static let passkeyPrivateKey: ResourceFieldName = "private_key"
+  public static let passkeyAlgorithm: ResourceFieldName = "algorithm"
+  public static let passkeyHMACSecret: ResourceFieldName = "hmac_secret"
 
 }
