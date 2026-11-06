@@ -84,63 +84,42 @@ extension SessionLocking {
               }
             }
             do {
-              // Resolving account preferences requires the session configuration, which is fetched
-              // over the network on first use. The result is kept here so that the setting can be
-              // read later without suspending.
-              let resolvedPreferences: CriticalState<AccountPreferences?> = .init(.none)
-
-              @Sendable func accountPreferences() async throws -> AccountPreferences {
-                if let resolved: AccountPreferences = resolvedPreferences.get() {
-                  return resolved
-                }  // else - resolve below
-                let sessionConfigurationLoader: SessionConfigurationLoader = try await features.instance()
-                let configuration: SessionConfiguration =
-                  try await sessionConfigurationLoader.sessionConfiguration()
-                let sessionScopeFeatures: Features =
+              // account scope - readable without the session configuration (i.e. offline)
+              let wipeSetting: PassphraseWipeOnBackgroundSetting?
+              do {
+                wipeSetting =
                   try await features
                   .branch(scope: AccountScope.self, context: account)
-                  .branch(scope: SessionScope.self, context: .init(account: account, configuration: configuration))
-                let resolved: AccountPreferences = try await sessionScopeFeatures.instance()
-                resolvedPreferences.access { (state: inout AccountPreferences?) in
-                  state = resolved
-                }
-                return resolved
+                  .instance(of: PassphraseWipeOnBackgroundSetting.self)
+              }
+              catch {
+                error.logged()
+                wipeSetting = .none  // setting stays unknown
               }
 
-              /// Reads the setting from its keychain storage, resolving account preferences if needed.
-              /// Returns `.none` when it could not be read, so that a failed read is never mistaken
-              /// for the setting being turned off - the keychain is unreadable while the device is
-              /// locked, which is exactly when the wipe decision is being made.
-              @Sendable func readWipePassphraseOnBackground() async -> Bool? {
+              // last successfully read value, `.none` while unknown
+              var wipePassphraseOnBackground: Bool? = .none
+
+              /// Keeps the last known value when the setting can not be read.
+              func refreshWipePassphraseOnBackground() {
+                guard let wipeSetting: PassphraseWipeOnBackgroundSetting
+                else { return }  // unavailable, the setting stays unknown
                 do {
-                  return try await accountPreferences()
-                    .readPassphraseWipeOnBackground()
+                  wipePassphraseOnBackground = try wipeSetting.read()
                 }
                 catch {
                   error.logged()
-                  return .none
                 }
               }
 
-              // Warms up `resolvedPreferences` concurrently with the lifecycle loop, so that the
-              // loop can start observing immediately instead of waiting for a network request.
-              let preferencesTask: Task<Void, Never> = .detached {
-                _ = try? await accountPreferences()
-              }
-              defer { preferencesTask.cancel() }
+              // `didEnterBackground` may come without a preceding `willResignActive`
+              refreshWipePassphraseOnBackground()
 
               var backgroundEnteredAt: MonotonicTimestamp? = .none
               // The setting is kept in the keychain using `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`,
               // so it can be read only while the device is unlocked. The last successfully read value is
-              // cached here and refreshed on `willResignActive`, which always precedes `didEnterBackground`
+              // cached and refreshed on `willResignActive`, which always precedes `didEnterBackground`
               // and still happens before the device can lock.
-              //
-              // It is deliberately not read before entering the loop - resolving account preferences
-              // loads the session configuration over the network, and `appLifecycle.lifecycle` is a shared
-              // publisher without replay, so every transition emitted before the iteration starts would be
-              // lost, leaving the passphrase cached for the whole background period.
-              var wipePassphraseOnBackground: Bool = false
-              var wipePassphraseOnBackgroundRead: Bool = false
 
               for try await update in appLifecycle.lifecycle {
                 Diagnostics.logger.info("Application transition: \(update.rawValue)")
@@ -159,27 +138,15 @@ extension SessionLocking {
                   // `willResignActive` always precedes `didEnterBackground` and still happens
                   // while the device is unlocked, so it is the last chance to read the setting
                   // from the keychain.
-                  if let preferences: AccountPreferences = resolvedPreferences.get() {
-                    do {
-                      wipePassphraseOnBackground = try preferences.readPassphraseWipeOnBackground()
-                      wipePassphraseOnBackgroundRead = true
-                    }
-                    catch {
-                      // keep the last successfully read setting, the keychain is
-                      // already unreachable when the device has just been locked
-                      error.logged()
-                    }
-                  }
+                  refreshWipePassphraseOnBackground()
 
                 case (.none, .didEnterBackground):
                   backgroundEnteredAt = osTime.monotonicTimestamp()
-                  if !wipePassphraseOnBackgroundRead,
-                    let read: Bool = await readWipePassphraseOnBackground()
-                  {
-                    wipePassphraseOnBackground = read
-                    wipePassphraseOnBackgroundRead = true
-                  }
-                  if wipePassphraseOnBackground {
+                  if case .none = wipePassphraseOnBackground {
+                    refreshWipePassphraseOnBackground()
+                  }  // else - already known
+                  // fail closed - an unknown setting is treated as enabled
+                  if wipePassphraseOnBackground ?? true {
                     // forced - the setting asks for the cache to be gone as soon as the
                     // application is in background, so running tasks must not postpone it
                     sessionState.passphraseWipe(true)

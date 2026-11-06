@@ -122,10 +122,6 @@ extension AccountPreferences {
       )
       .notifying(accountData.updates)
 
-    @Sendable nonisolated func readPassphraseWipeOnBackground() throws -> Bool {
-      try passphraseWipeOnBackgroundProperty.read() ?? false
-    }
-
     return Self(
       updates: accountData.updates.asAnyUpdatable(),
       setLocalAccountLabel: setLocalAccountLabel(_:),
@@ -133,8 +129,43 @@ extension AccountPreferences {
       storePassphrase: storePassphrase(_:),
       useLastHomePresentationAsDefault: useLastHomePresentationAsDefault,
       defaultHomePresentation: defaultHomePresentation,
-      passphraseWipeOnBackground: passphraseWipeOnBackground,
-      readPassphraseWipeOnBackground: readPassphraseWipeOnBackground
+      passphraseWipeOnBackground: passphraseWipeOnBackground
+    )
+  }
+}
+
+extension PassphraseWipeOnBackgroundSetting {
+
+  @MainActor fileprivate static func load(
+    features: Features
+  ) throws -> Self {
+    let account: Account = try features.accountContext()
+    let keychain: OSKeychain = features.instance()
+    let storedProperties: OSStoredProperties = features.instance()
+    // same locations as the session scoped stored properties of the setting
+    let keychainQuery: OSKeychainQuery = .init(
+      key: PassphraseWipeOnBackgroundKeychainPropertyDescription.key,
+      tag: .init(rawValue: account.localID.rawValue),
+      requiresBiometrics: false
+    )
+    let legacyPropertyKey: OSStoredPropertyKey =
+      "\(PassphraseWipeOnBackgroundStoredPropertyDescription.key)-\(account.localID.rawValue)"
+
+    @Sendable nonisolated func read() throws -> Bool {
+      if let value: Bool = try keychain.loadFirst(Bool.self, matching: keychainQuery).get() {
+        return value
+      }
+      else if let legacyValue: Bool = storedProperties.fetch(legacyPropertyKey) as? Bool {
+        // not migrated to the keychain yet
+        return legacyValue
+      }
+      else {
+        return false
+      }
+    }
+
+    return Self(
+      read: read
     )
   }
 }
@@ -142,6 +173,13 @@ extension AccountPreferences {
 extension FeaturesRegistry {
 
   internal mutating func usePassboltAccountPreferences() {
+    self.use(
+      .lazyLoaded(
+        PassphraseWipeOnBackgroundSetting.self,
+        load: PassphraseWipeOnBackgroundSetting.load(features:)
+      ),
+      in: AccountScope.self
+    )
     self.use(
       .lazyLoaded(
         AccountPreferences.self,

@@ -47,20 +47,9 @@ final class SessionLockingTests: FeaturesTestCase {
       \SessionState.pendingAuthorization,
       with: always(.none)
     )
-    patch(
-      \SessionConfigurationLoader.sessionConfiguration,
-      with: always(.default)
-    )
     set(
       AccountScope.self,
       context: .mock_ada
-    )
-    set(
-      SessionScope.self,
-      context: .init(
-        account: .mock_ada,
-        configuration: .default
-      )
     )
     patchWipeOnBackground(enabled: false)
     patch(
@@ -96,21 +85,21 @@ final class SessionLockingTests: FeaturesTestCase {
   /// while the application is still active and the device still unlocked.
   private func patchWipeOnBackground(
     enabled: Bool,
-    failingAfterFirstRead: Bool = false
+    failingAfterFirstRead: Bool = false,
+    onFirstRead: (@Sendable () -> Void)? = .none
   ) {
     let performedReads: CriticalState<UInt> = .init(0)
     patch(
-      \AccountPreferences.passphraseWipeOnBackground,
-      with: .variable(initial: enabled)
-    )
-    patch(
-      \AccountPreferences.readPassphraseWipeOnBackground,
+      \PassphraseWipeOnBackgroundSetting.read,
       with: { () throws -> Bool in
         let previousReads: UInt = performedReads.access { (count: inout UInt) -> UInt in
           let previous: UInt = count
           count = previous + 1
           return previous
         }
+        if previousReads == 0 {
+          onFirstRead?()
+        }  // else - not the first read
         if failingAfterFirstRead, previousReads > 0 {
           throw MockIssue.error()
         }
@@ -118,6 +107,31 @@ final class SessionLockingTests: FeaturesTestCase {
           return enabled
         }
       }
+    )
+  }
+
+  /// Emits the transitions after the first read of the setting, so the deferred wipe sees it known.
+  /// The stream stays open, so the deferred wipe task is not cancelled on completion.
+  private func patchLifecycleAfterSettingRead(
+    enabled: Bool,
+    transitions: Array<ApplicationLifecycle.Transition>
+  ) {
+    let (stream, continuation):
+      (
+        AsyncStream<ApplicationLifecycle.Transition>,
+        AsyncStream<ApplicationLifecycle.Transition>.Continuation
+      ) = AsyncStream<ApplicationLifecycle.Transition>.makeStream()
+    patchWipeOnBackground(
+      enabled: enabled,
+      onFirstRead: {
+        for transition: ApplicationLifecycle.Transition in transitions {
+          continuation.yield(transition)
+        }
+      }
+    )
+    patch(
+      \ApplicationLifecycle.lifecycle,
+      with: stream.asAnyAsyncSequence()
     )
   }
 
@@ -220,6 +234,165 @@ final class SessionLockingTests: FeaturesTestCase {
     }
   }
 
+  func test_ensureAutolock_defersPassphraseWipe_whenEnteringBackground_withoutSessionConfiguration() async throws {
+    // offline - the setting is read without the session configuration
+    patch(
+      \SessionConfigurationLoader.sessionConfiguration,
+      with: alwaysThrow(MockIssue.error())
+    )
+    await assertDefersPassphraseWipeWithWipeOnBackgroundDisabled()
+  }
+
+  func test_ensureAutolock_defersPassphraseWipe_whenEnteringBackground_whileSessionConfigurationIsLoading()
+    async throws
+  {
+    // slow network
+    let suspension: TestSuspension = .init()
+    patch(
+      \SessionConfigurationLoader.sessionConfiguration,
+      with: { () async throws -> SessionConfiguration in
+        await suspension.wait()
+        throw CancellationError()
+      }
+    )
+    await assertDefersPassphraseWipeWithWipeOnBackgroundDisabled()
+  }
+
+  /// Expects the deferred wipe to be scheduled and no immediate wipe, with the setting disabled.
+  private func assertDefersPassphraseWipeWithWipeOnBackgroundDisabled() async {
+    let deferredWipeScheduled: XCTestExpectation = expectation(description: "Deferred wipe should be scheduled")
+    let wipeNotRequested: XCTestExpectation = expectation(
+      description: "Passphrase cache should not be wiped immediately"
+    )
+    wipeNotRequested.isInverted = true
+    patchWipeOnBackground(enabled: false)
+    patch(
+      \ApplicationLifecycle.lifecycle,
+      with: AsyncStream<ApplicationLifecycle.Transition> { continuation in
+        continuation.yield(.willResignActive)
+        continuation.yield(.didEnterBackground)
+        // Stream stays open — production lifecycle never completes.
+      }
+      .asAnyAsyncSequence()
+    )
+    let deferredWipeTimer: TestSuspension = .init()
+    patch(
+      \OSTime.waitFor,
+      with: { (_: Seconds) in
+        deferredWipeScheduled.fulfill()
+        // deferred wipe never fires on its own within the test
+        await deferredWipeTimer.wait()
+      }
+    )
+    patch(
+      \SessionState.passphraseWipe,
+      with: { (_: Bool) in
+        wipeNotRequested.fulfill()
+      }
+    )
+
+    await withSerialTaskExecutor {
+      await withInstance { (testedInstance: SessionLocking) in
+        testedInstance.ensureLocking(.mock_ada)
+        await self.fulfillment(
+          of: [deferredWipeScheduled, wipeNotRequested],
+          timeout: 0.5
+        )
+      }
+    }
+  }
+
+  func test_ensureAutolock_wipesPassphraseImmediately_whenEnteringBackground_withUnreadableSetting() async throws {
+    // unknown setting must not fall back to the deferred wipe
+    let wipeRequested: XCTestExpectation = expectation(description: "Passphrase cache should be wiped")
+    patch(
+      \PassphraseWipeOnBackgroundSetting.read,
+      with: alwaysThrow(MockIssue.error())
+    )
+    patch(
+      \ApplicationLifecycle.lifecycle,
+      with: AsyncStream<ApplicationLifecycle.Transition> { continuation in
+        continuation.yield(.willResignActive)
+        continuation.yield(.didEnterBackground)
+        // Stream stays open — production lifecycle never completes.
+      }
+      .asAnyAsyncSequence()
+    )
+    let suspension: TestSuspension = .init()
+    patch(
+      \OSTime.waitFor,
+      with: { (_: Seconds) in
+        // deferred wipe never fires on its own within the test
+        await suspension.wait()
+      }
+    )
+    patch(
+      \SessionState.passphraseWipe,
+      with: { (force: Bool) in
+        self.mockExecuted(with: force)
+        wipeRequested.fulfill()
+      }
+    )
+
+    await withSerialTaskExecutor {
+      await withInstance(mockExecutedWith: true) { (testedInstance: SessionLocking) in
+        testedInstance.ensureLocking(.mock_ada)
+        await self.fulfillment(of: [wipeRequested], timeout: 1)
+      }
+    }
+  }
+
+  func test_ensureAutolock_requestsAuthorization_whenEnteringForeground_whileSessionConfigurationIsLoading()
+    async throws
+  {
+    // slow network must not block the following transitions
+    let authorizationRequested: XCTestExpectation = expectation(description: "Authorization should be requested")
+    let suspension: TestSuspension = .init()
+    patch(
+      \SessionConfigurationLoader.sessionConfiguration,
+      with: { () async throws -> SessionConfiguration in
+        await suspension.wait()
+        throw CancellationError()
+      }
+    )
+    patch(
+      \ApplicationLifecycle.lifecycle,
+      with: AsyncStream<ApplicationLifecycle.Transition> { continuation in
+        continuation.yield(.didEnterBackground)
+        continuation.yield(.willEnterForeground)
+        // Stream stays open — production lifecycle never completes.
+      }
+      .asAnyAsyncSequence()
+    )
+    let deferredWipeTimer: TestSuspension = .init()
+    patch(
+      \OSTime.waitFor,
+      with: { (_: Seconds) in
+        // deferred wipe never fires on its own within the test
+        await deferredWipeTimer.wait()
+      }
+    )
+    patch(
+      \SessionState.passphraseWipe,
+      with: { (_: Bool) in
+        // NOP
+      }
+    )
+    patch(
+      \SessionState.requestAuthorizationIfNeeded,
+      with: { (_: SessionAuthorizationRequest) in
+        authorizationRequested.fulfill()
+      }
+    )
+
+    await withSerialTaskExecutor {
+      await withInstance { (testedInstance: SessionLocking) in
+        testedInstance.ensureLocking(.mock_ada)
+        await self.fulfillment(of: [authorizationRequested], timeout: 1)
+      }
+    }
+  }
+
   func test_ensureAutolock_doesNotWipePassphrase_whenOnlyResigningActive() async throws {
     // resigning active happens also on interruptions which do not background the application,
     // it may only refresh the setting and must not touch the passphrase cache on its own
@@ -250,16 +423,9 @@ final class SessionLockingTests: FeaturesTestCase {
 
   func test_ensureAutolock_defersPassphraseWipe_whenEnteringBackground_withWipeOnBackgroundDisabled() async throws {
     let wipeRequested: XCTestExpectation = expectation(description: "Passphrase cache should be wiped")
-    patchWipeOnBackground(enabled: false)
-    patch(
-      \ApplicationLifecycle.lifecycle,
-      with: AsyncStream<ApplicationLifecycle.Transition> { continuation in
-        continuation.yield(.didEnterBackground)
-        // Stream stays open — production lifecycle never completes, and an
-        // open stream prevents the outer task's defer from cancelling the
-        // deferred wipe task before it runs.
-      }
-      .asAnyAsyncSequence()
+    patchLifecycleAfterSettingRead(
+      enabled: false,
+      transitions: [.didEnterBackground]
     )
     patch(
       \OSTime.waitFor,
@@ -312,14 +478,9 @@ final class SessionLockingTests: FeaturesTestCase {
     let wipeRequested: XCTestExpectation = expectation(description: "Passphrase cache should be wiped")
     let deferredWipeTimer: TestSuspension = .init()
     patchMonotonicTimestamp(readings: [0, 120])
-    patch(
-      \ApplicationLifecycle.lifecycle,
-      with: AsyncStream<ApplicationLifecycle.Transition> { continuation in
-        continuation.yield(.didEnterBackground)
-        continuation.yield(.willEnterForeground)
-        // Stream stays open — production lifecycle never completes.
-      }
-      .asAnyAsyncSequence()
+    patchLifecycleAfterSettingRead(
+      enabled: false,
+      transitions: [.didEnterBackground, .willEnterForeground]
     )
     patch(
       \OSTime.waitFor,
@@ -360,14 +521,9 @@ final class SessionLockingTests: FeaturesTestCase {
     wipeNotRequested.isInverted = true
     let deferredWipeTimer: TestSuspension = .init()
     patchMonotonicTimestamp(readings: [0, 10])
-    patch(
-      \ApplicationLifecycle.lifecycle,
-      with: AsyncStream<ApplicationLifecycle.Transition> { continuation in
-        continuation.yield(.didEnterBackground)
-        continuation.yield(.willEnterForeground)
-        // Stream stays open — production lifecycle never completes.
-      }
-      .asAnyAsyncSequence()
+    patchLifecycleAfterSettingRead(
+      enabled: false,
+      transitions: [.didEnterBackground, .willEnterForeground]
     )
     patch(
       \OSTime.waitFor,
@@ -401,16 +557,6 @@ final class SessionLockingTests: FeaturesTestCase {
         )
       }
     }
-  }
-}
-
-extension StoredVariable {
-
-  fileprivate static func variable(initial: Value) -> Self {
-    .init(
-      fetch: { initial },
-      store: { _ in /* NOP */ }
-    )
   }
 }
 
