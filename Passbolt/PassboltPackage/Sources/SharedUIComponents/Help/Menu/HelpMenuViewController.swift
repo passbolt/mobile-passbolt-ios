@@ -53,7 +53,8 @@ public final class HelpMenuViewController: ViewController {
         .init(
           title: "help.menu.show.logs.action.title",
           icon: .bug,
-          action: {
+          action: { @MainActor in
+            try await navigationToSelf.revert()
             try await navigationToLogsViewer.perform(context: .init(useCustomNavigationBar: true))
           }
         ),

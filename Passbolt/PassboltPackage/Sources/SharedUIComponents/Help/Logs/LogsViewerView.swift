@@ -115,8 +115,8 @@ public struct LogsViewerView: ControlledView {
             else {
               with(\.diagnosticsInfo) { info in
                 List {
-                  ForEach(info, id: \.self) { line in
-                    Text(line)
+                  ForEach(info.indices, id: \.self) { (index: Int) in
+                    Text(info[index])
                       .font(.system(size: 10))
                       .monospaced()
                       .foregroundStyle(Color.passboltPrimaryText)

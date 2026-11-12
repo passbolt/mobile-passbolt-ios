@@ -37,14 +37,16 @@ internal final class HelpMenuViewController: ViewController {
 
   internal init(context: Void, features: Features) throws {
     let linkOpener: OSLinkOpener = features.instance()
-    self.navigationToSelf = try features.instance()
+    let navigationToSelf: NavigationToHelpMenu = try features.instance()
+    self.navigationToSelf = navigationToSelf
     let navigationToLogsViewer: NavigationToLogsViewer = try features.instance()
 
     self.resolvedActions = [
       .init(
         title: "help.menu.show.logs.action.title",
         icon: .bug,
-        action: {
+        action: { @MainActor in
+          try await navigationToSelf.revert()
           try await navigationToLogsViewer.perform(context: .init(useCustomNavigationBar: true))
         }
       ),
