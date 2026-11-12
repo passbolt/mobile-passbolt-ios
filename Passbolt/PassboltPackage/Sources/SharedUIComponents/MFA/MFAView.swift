@@ -69,6 +69,9 @@ public struct MFAView: ControlledView {
     }
     .padding(.horizontal, 16)
     .navigationBarBackButtonHidden()
+    // pending MFA blocks the whole session,
+    // other tabs must not be reachable from the prompt
+    .toolbar(.hidden, for: .tabBar)
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         IconButton(
