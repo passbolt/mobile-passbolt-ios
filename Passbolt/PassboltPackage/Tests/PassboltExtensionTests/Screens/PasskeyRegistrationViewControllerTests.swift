@@ -187,14 +187,14 @@ final class PasskeyRegistrationViewControllerTests: FeaturesTestCase {
   func test_activate_showsUnavailable_whenRegistrationFindsPasskeysUnavailable() async throws {
     patch(
       \PasskeyCredentials.register,
-      with: alwaysThrow(PasskeyCredentialError.error(.unavailable(.v5ResourceTypesDisabled)))
+      with: alwaysThrow(PasskeyCredentialError.error(.unavailable(.unsupportedServer)))
     )
 
     let tested: PasskeyRegistrationViewController = try self.testedInstance(context: self.request)
     await tested.activate()
 
     let state: PasskeyRegistrationViewController.ViewState = await tested.viewState.current
-    XCTAssertEqual(state.phase, .unavailable(message: "error.passkey.v5.disabled"))
+    XCTAssertEqual(state.phase, .unavailable(message: "error.passkey.server.unsupported"))
     XCTAssertNil(self.completed.get(\.self))
   }
 

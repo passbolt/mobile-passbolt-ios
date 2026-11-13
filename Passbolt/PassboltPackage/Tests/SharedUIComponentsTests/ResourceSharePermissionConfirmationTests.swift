@@ -127,6 +127,29 @@ extension ResourceSharePermissionConfirmationTests {
     XCTAssertEqual(context.operatorID, .mock_ada)
   }
 
+  /// The flow hands the passkey's relying party to the screen, which warns about sharing it.
+  func test_present_passesThePasskeyRelyingParty() async throws {
+    let confirmation: ResourceSharePermissionConfirmation = try .init(
+      features: self.testedFeatures,
+      resourceID: .mock_1,
+      passkeyRelyingPartyID: "webauthn.io"
+    )
+
+    try await confirmation.present()
+
+    let context: ConfirmPermissionsContext = try self.lastPresentedContext()
+    XCTAssertEqual(context.passkeyRelyingPartyID, "webauthn.io")
+  }
+
+  func test_present_passesNoRelyingParty_forOtherResources() async throws {
+    let confirmation: ResourceSharePermissionConfirmation = try self.tested()
+
+    try await confirmation.present()
+
+    let context: ConfirmPermissionsContext = try self.lastPresentedContext()
+    XCTAssertNil(context.passkeyRelyingPartyID)
+  }
+
   /// The destination is unique, so pushing it twice throws. The screen already up is the one to confirm from.
   func test_present_pushesNothing_whenTheScreenIsAlreadyDisplayed() async throws {
     let confirmation: ResourceSharePermissionConfirmation = try self.tested()

@@ -73,7 +73,8 @@ final class ConfirmPermissionsControllerTests: FeaturesTestCase {
   /// the test set as the outcome.
   private func tested(
     mode: ConfirmPermissionsMode = .edit(editable: true),
-    snapshot: PermissionSnapshot = .mock_shared
+    snapshot: PermissionSnapshot = .mock_shared,
+    passkeyRelyingPartyID: String? = .none
   ) throws -> ConfirmPermissionsController {
     try self.testedInstance(
       context: .init(
@@ -91,7 +92,8 @@ final class ConfirmPermissionsControllerTests: FeaturesTestCase {
         },
         onCancel: {
           self.cancellations.access { (count: inout Int) in count += 1 }
-        }
+        },
+        passkeyRelyingPartyID: passkeyRelyingPartyID
       )
     )
   }
@@ -1309,5 +1311,61 @@ extension ConfirmPermissionsControllerTests {
     XCTAssertNil(currentWarning)
     await tested.confirm()
     XCTAssertEqual(self.confirmedPermissions.get().count, 1, "The hand-over is allowed to proceed")
+  }
+}
+
+// MARK: - Passkey warning
+
+// swift-format-ignore: AlwaysUseLowerCamelCase, NeverForceUnwrap
+extension ConfirmPermissionsControllerTests {
+
+  /// Recipients of a passkey can sign in as its account and only the relying party can revoke it.
+  func test_passkeyWarning_namesTheRelyingParty_whenSharingAPasskey() async throws {
+    let tested: ConfirmPermissionsController = try self.tested(
+      mode: .share,
+      passkeyRelyingPartyID: "webauthn.io"
+    )
+
+    let currentWarning: DisplayableString? = await tested.viewState.current.passkeyWarning
+    XCTAssertEqual(
+      currentWarning,
+      .localized(
+        key: "resource.permission.confirm.passkey.warning",
+        arguments: ["webauthn.io"]
+      )
+    )
+  }
+
+  /// A passkey without a relying party is shared all the same, so the warning stays - worded without the name.
+  func test_passkeyWarning_omitsTheName_whenThePasskeyHasNoRelyingParty() async throws {
+    let tested: ConfirmPermissionsController = try self.tested(
+      mode: .share,
+      passkeyRelyingPartyID: ""
+    )
+
+    let currentWarning: DisplayableString? = await tested.viewState.current.passkeyWarning
+    XCTAssertEqual(
+      currentWarning,
+      .localized(key: "resource.permission.confirm.passkey.warning.unknown")
+    )
+  }
+
+  func test_passkeyWarning_isNone_forOtherResources() async throws {
+    let tested: ConfirmPermissionsController = try self.tested(mode: .share)
+
+    let currentWarning: DisplayableString? = await tested.viewState.current.passkeyWarning
+    XCTAssertNil(currentWarning)
+  }
+
+  /// The warning informs only - unlike the ownership warning it never blocks the share.
+  func test_confirm_appliesTheShare_whenPasskeyWarningIsShown() async throws {
+    let tested: ConfirmPermissionsController = try self.tested(
+      mode: .share,
+      passkeyRelyingPartyID: "webauthn.io"
+    )
+
+    await tested.confirm()
+
+    XCTAssertEqual(self.confirmedPermissions.get().count, 1)
   }
 }

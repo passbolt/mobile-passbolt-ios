@@ -176,7 +176,8 @@ import Resources
       onCancel: { @MainActor [weak self] in
         self?.confirmationDismissed()
         onCancelled?()
-      }
+      },
+      passkeyRelyingPartyID: resource.passkeyWarningRelyingPartyID
     )
     return try await self.present(navigationToConfirmPermissions, context: context)
   }

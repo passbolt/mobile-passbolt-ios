@@ -25,7 +25,6 @@ import Crypto
 import DatabaseOperations
 import FeatureScopes
 import Features
-import Metadata
 import OSFeatures
 import Resources
 import SessionData
@@ -40,7 +39,6 @@ extension PasskeyCredentials {
     try features.ensureScope(SessionScope.self)
     let account: Account = try features.sessionAccount()
     let sessionData: SessionData = try features.instance()
-    let metadataSettings: MetadataSettingsService = try features.instance()
     let resourceTypesFetchDatabaseOperation: ResourceTypesFetchDatabaseOperation = try features.instance()
     let passkeysFetchDatabaseOperation: PasskeysFetchDatabaseOperation = try features.instance()
     let resourceEditPreparation: ResourceEditPreparation = try features.instance()
@@ -53,8 +51,6 @@ extension PasskeyCredentials {
           type.specification.slug == .v5Passkey && !type.isDeleted
         })
       else { return .unsupportedServer }
-      guard metadataSettings.typesSettings().defaultResourceTypes == .v5
-      else { return .v5ResourceTypesDisabled }
       return .available
     }
 
@@ -68,6 +64,14 @@ extension PasskeyCredentials {
       _ relyingPartyID: String
     ) -> Bool {
       account.isServer(relyingPartyID: relyingPartyID)
+    }
+
+    // domains are case-insensitive, the stored relying party ID keeps the case given at registration
+    @Sendable nonisolated func isSameRelyingParty(
+      _ stored: String,
+      _ requested: String
+    ) -> Bool {
+      stored.lowercased() == requested.lowercased()
     }
 
     @Sendable nonisolated func register(
@@ -94,7 +98,7 @@ extension PasskeyCredentials {
       if !parameters.excludedCredentialIDs.isEmpty {
         let alreadyStored: Bool = try await passkeysFetchDatabaseOperation()
           .contains { (item: PasskeyCredentialDSV) -> Bool in
-            item.passkey.relyingPartyID == parameters.relyingPartyID
+            isSameRelyingParty(item.passkey.relyingPartyID, parameters.relyingPartyID)
               && parameters.excludedCredentialIDs.contains(item.passkey.credentialID)
           }
         guard !alreadyStored
@@ -149,7 +153,7 @@ extension PasskeyCredentials {
       _ parameters: PasskeyAssertionParameters
     ) -> Bool {
       !isOwnPassboltServer(parameters.relyingPartyID)
-        && passkey.relyingPartyID == parameters.relyingPartyID
+        && isSameRelyingParty(passkey.relyingPartyID, parameters.relyingPartyID)
         && (parameters.allowedCredentialIDs.isEmpty
           || parameters.allowedCredentialIDs.contains(passkey.credentialID))
     }
@@ -189,8 +193,9 @@ extension PasskeyCredentials {
       guard let privateKey: Data = resource.passkeyPrivateKey
       else { throw PasskeyCredentialError.error(.invalidSecret) }
 
+      // the requested ID, the relying party verifies the hash of the exact ID it asked with
       let assertion: PasskeyAuthenticator.Assertion = try PasskeyAuthenticator.signAssertion(
-        relyingPartyID: passkey.relyingPartyID,
+        relyingPartyID: parameters.relyingPartyID,
         clientDataHash: parameters.clientDataHash,
         privateKey: privateKey
       )

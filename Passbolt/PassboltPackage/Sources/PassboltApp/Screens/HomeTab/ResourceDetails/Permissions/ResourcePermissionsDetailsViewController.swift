@@ -146,9 +146,11 @@ extension ResourcePermissionsDetailsViewController {
   /// screen, so this is where a change to who holds the secret is composed.
   internal func editPermissions() async {
     await consumingErrors {
+      let resource: Resource = try await self.resourceController.state.value
       let permissionConfirmation: ResourceSharePermissionConfirmation = try await .init(
         features: self.features,
-        resourceID: self.resourceID
+        resourceID: self.resourceID,
+        passkeyRelyingPartyID: resource.passkeyWarningRelyingPartyID
       )
       try await permissionConfirmation.present()
     }

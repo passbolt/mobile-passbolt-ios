@@ -14696,7 +14696,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your Passbolt server does not support passkeys. Ask your administrator to update Passbolt."
+            "value" : "Passkeys are not available on your Passbolt server. Ask your administrator to enable them or to update Passbolt."
           }
         }
       }
@@ -14708,17 +14708,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Passkeys are not available."
-          }
-        }
-      }
-    },
-    "error.passkey.v5.disabled" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Passkeys require the new resource types. Ask your administrator to enable them in Passbolt."
           }
         }
       }
@@ -39369,6 +39358,17 @@
         }
       }
     },
+    "resource.delete.passkey.message.unknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This will permanently remove this passkey from your account. The website it was created for keeps trusting this passkey until it is removed there too."
+          }
+        }
+      }
+    },
     "resource.delete.succeeded" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -56197,6 +56197,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Please make sure you are still owner."
+          }
+        }
+      }
+    },
+    "resource.permission.confirm.passkey.warning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everyone you share this passkey with can sign in as this account. Passbolt cannot revoke a shared passkey later, only %@ can."
+          }
+        }
+      }
+    },
+    "resource.permission.confirm.passkey.warning.unknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everyone you share this passkey with can sign in as this account. Passbolt cannot revoke a shared passkey later, only the website it was created for can."
           }
         }
       }

@@ -323,7 +323,8 @@ extension ResourceContextualMenuViewController {
         // The flow driving the confirmation outlives this menu, dismissed just above.
         let permissionConfirmation: ResourceSharePermissionConfirmation = try await .init(
           features: self.features,
-          resourceID: self.resourceID
+          resourceID: self.resourceID,
+          passkeyRelyingPartyID: resource.passkeyWarningRelyingPartyID
         )
         try await permissionConfirmation.present()
       }
@@ -353,9 +354,7 @@ extension ResourceContextualMenuViewController {
       try await self.navigationToDeleteAlert.perform(
         context: .init(
           resourceID: self.resourceID,
-          passkeyRelyingPartyID: resource.isPasskey
-            ? resource.meta.rp_id.stringValue ?? ""
-            : .none
+          passkeyRelyingPartyID: resource.passkeyWarningRelyingPartyID
         )
       )
     }

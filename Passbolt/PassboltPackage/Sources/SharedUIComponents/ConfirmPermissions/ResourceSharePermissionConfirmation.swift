@@ -34,19 +34,23 @@ import Resources
 
   private let features: Features
   private let resourceID: Resource.ID
+  /// Relying party of a shared passkey, none for other resource types.
+  private let passkeyRelyingPartyID: String?
 
   /// Whether the screen is up - see the sibling flow for why navigation alone cannot answer that.
   private var confirmationPresented: Bool = false
 
   public init(
     features: Features,
-    resourceID: Resource.ID
+    resourceID: Resource.ID,
+    passkeyRelyingPartyID: String? = .none
   ) throws {
     try features.ensureScope(SessionScope.self)
     // Owned: a caller may hand over a container only it keeps alive, and this flow outlives the screen that
     // opened it.
     self.features = features.takeOwned()
     self.resourceID = resourceID
+    self.passkeyRelyingPartyID = passkeyRelyingPartyID
   }
 
   /// Captures the current recipients and opens the confirmation on them. The share is applied from here rather
@@ -77,7 +81,8 @@ import Resources
       // The screen reverts itself, leaving the operator where they opened it from with nothing changed.
       onCancel: { @MainActor in
         self.confirmationPresented = false
-      }
+      },
+      passkeyRelyingPartyID: self.passkeyRelyingPartyID
     )
 
     if navigationToConfirmPermissions.canPerform() == false, self.confirmationPresented {

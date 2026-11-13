@@ -91,6 +91,17 @@ final class ResourceDeleteAlertControllerTests: FeaturesTestCase {
     )
   }
 
+  func test_message_warnsWithoutTheName_forPasskeyWithoutRelyingParty() throws {
+    let tested: ResourceDeleteAlertController = try self.testedInstance(
+      context: .init(
+        resourceID: .mock_1,
+        passkeyRelyingPartyID: ""
+      )
+    )
+
+    XCTAssertEqual(tested.message, "resource.delete.passkey.message.unknown")
+  }
+
   func test_message_isGeneric_forOtherResources() throws {
     let tested: ResourceDeleteAlertController = try self.testedInstance(
       context: .init(

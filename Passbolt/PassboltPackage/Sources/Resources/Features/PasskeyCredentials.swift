@@ -34,7 +34,7 @@ public struct PasskeyCredentials: Sendable {
   /// Creates a passkey and stores it as a new resource in the vault root.
   /// Returns only after the server confirmed the resource, so a failure never leaves a key that exists nowhere.
   public var register: @Sendable (PasskeyRegistrationParameters) async throws -> PasskeyRegistrationOutcome
-  /// Passkeys with exactly the requested relying party ID, filtered by the allow list when it is not empty.
+  /// Passkeys with the requested relying party ID (ignoring case), filtered by the allow list when it is not empty.
   public var matching: @Sendable (PasskeyAssertionParameters) async throws -> Array<PasskeyCredentialDSV>
   /// Fetches the passkey secret and signs the assertion.
   public var signAssertion: @Sendable (Resource.ID, PasskeyAssertionParameters) async throws -> PasskeyAssertionOutcome
@@ -69,10 +69,9 @@ extension PasskeyCredentials: LoadableFeature {
 public enum PasskeyAvailability: Sendable, Equatable {
 
   case available
-  /// The server has no `v5-passkey` resource type, it runs a Passbolt version without passkey support.
+  /// The server has no active `v5-passkey` resource type - a Passbolt version without passkey support, or the type
+  /// was deleted or disabled by the administrator.
   case unsupportedServer
-  /// The organisation does not use v5 resource types, same rule as for notes and PIN codes.
-  case v5ResourceTypesDisabled
 }
 
 public struct PasskeyRegistrationParameters: Sendable, Equatable {
@@ -214,9 +213,6 @@ extension PasskeyCredentialError.Reason {
     switch self {
     case .unavailable(.unsupportedServer):
       return "error.passkey.server.unsupported"
-
-    case .unavailable(.v5ResourceTypesDisabled):
-      return "error.passkey.v5.disabled"
 
     case .unavailable(.available):
       return "error.passkey.unavailable"

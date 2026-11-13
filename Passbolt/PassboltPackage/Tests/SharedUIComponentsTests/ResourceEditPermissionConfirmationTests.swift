@@ -371,6 +371,39 @@ extension ResourceEditPermissionConfirmationTests {
     XCTAssertEqual(try self.lastPresentedContext().mode, .edit(editable: true))
   }
 
+  /// An owner may add recipients on this screen, so a passkey is warned about here as when shared from the menu.
+  func test_editConfirmation_passesThePasskeyRelyingParty_whenEditingASharedPasskey() async throws {
+    self.editing(Resource.mock_sharedPasskey)
+    patch(
+      \PermissionSnapshotService.forResource,
+      with: always(.mock_shared)
+    )
+
+    _ = try await self.tested()
+      .presentEditConfirmationIfNeeded(
+        onApplied: self.recordApplied,
+        onInvalidMetadataKey: self.recordInvalidMetadataKey
+      )
+
+    XCTAssertEqual(try self.lastPresentedContext().passkeyRelyingPartyID, "webauthn.io")
+  }
+
+  func test_editConfirmation_passesNoRelyingParty_forOtherResources() async throws {
+    self.editing(Resource.mock_shared)
+    patch(
+      \PermissionSnapshotService.forResource,
+      with: always(.mock_shared)
+    )
+
+    _ = try await self.tested()
+      .presentEditConfirmationIfNeeded(
+        onApplied: self.recordApplied,
+        onInvalidMetadataKey: self.recordInvalidMetadataKey
+      )
+
+    XCTAssertNil(try self.lastPresentedContext().passkeyRelyingPartyID)
+  }
+
   /// Holding only the update permission is enough to change the secret, but not to change who receives it. The
   /// capture decides that too - the cached resource still claiming ownership must not open the list for editing.
   func test_editConfirmation_isReadOnly_whenTheCaptureSaysOperatorOnlyHoldsUpdatePermission() async throws {
@@ -1081,6 +1114,23 @@ extension Resource {
     )
     resource.meta.name = .string("Mock_shared")
     resource.secret.password = .string("R@nD0m")
+    return resource
+  }
+
+  /// An existing passkey shared with someone else, owned by the operator.
+  fileprivate static var mock_sharedPasskey: Resource {
+    var resource: Resource = .init(
+      id: .mock_1,
+      type: .init(id: .mock_1, slug: .v5Passkey),
+      permission: .owner,
+      permissions: [
+        .user(id: .mock_ada, permission: .owner, permissionID: .mock_1),
+        .user(id: .mock_1, permission: .read, permissionID: .mock_2),
+      ],
+      modified: .init(rawValue: 0)
+    )
+    resource.meta.name = .string("Mock_shared_passkey")
+    resource.meta.rp_id = .string("webauthn.io")
     return resource
   }
 

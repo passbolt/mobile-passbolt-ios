@@ -113,7 +113,8 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
     XCTAssertEqual(availability, .unsupportedServer)
   }
 
-  func test_availability_isV5ResourceTypesDisabled_whenDefaultTypesAreV4() async throws {
+  func test_availability_isAvailable_whenDefaultTypesAreV4() async throws {
+    // only the passkey resource type switches passkeys off, same as on Android
     patch(
       \MetadataSettingsService.typesSettings,
       with: always(.init(defaultResourceTypes: .v4, allowV4ToV5Upgrade: false))
@@ -122,7 +123,7 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
     let feature: PasskeyCredentials = try self.testedInstance()
     let availability: PasskeyAvailability = try await feature.availability()
 
-    XCTAssertEqual(availability, .v5ResourceTypesDisabled)
+    XCTAssertEqual(availability, .available)
   }
 
   // MARK: - Registration
@@ -163,6 +164,21 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
     await self.verifyPasskeyError(
       .excludedCredential,
       try await feature.register(registrationParameters(excludedCredentialIDs: [Data([0x02]), Data([0x01])]))
+    )
+  }
+
+  func test_register_throwsExcludedCredential_whenRelyingPartyIDDiffersInCaseOnly() async throws {
+    self.useStoredPasskeys([
+      passkeyItem(.mock_1, relyingPartyID: "WebAuthn.io", credentialID: Data([0x01]))
+    ])
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+
+    await self.verifyPasskeyError(
+      .excludedCredential,
+      try await feature.register(
+        registrationParameters(relyingPartyID: "webauthn.io", excludedCredentialIDs: [Data([0x01])])
+      )
     )
   }
 
@@ -381,6 +397,20 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
     XCTAssertEqual(passkeys.map(\.resourceID), [.mock_1])
   }
 
+  func test_matching_ignoresRelyingPartyIDCase() async throws {
+    self.useStoredPasskeys([
+      passkeyItem(.mock_1, relyingPartyID: "WebAuthn.IO", credentialID: Data([0x01])),
+      passkeyItem(.mock_2, relyingPartyID: "login.webauthn.io", credentialID: Data([0x02])),
+    ])
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+    let passkeys: Array<PasskeyCredentialDSV> = try await feature.matching(
+      assertionParameters(relyingPartyID: "webauthn.io")
+    )
+
+    XCTAssertEqual(passkeys.map(\.resourceID), [.mock_1])
+  }
+
   func test_matching_appliesAllowedCredentialIDs_whenNotEmpty() async throws {
     self.useStoredPasskeys([
       passkeyItem(.mock_1, relyingPartyID: "webauthn.io", credentialID: Data([0x01])),
@@ -436,6 +466,30 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
     XCTAssertEqual(forcedFetch.get(\.self), true)
     XCTAssertEqual(outcome.credentialID, Data([0x01]))
     XCTAssertEqual(outcome.userHandle, userHandle)
+    var signedData: Data = outcome.authenticatorData
+    signedData.append(clientDataHash)
+    let signature: P256.Signing.ECDSASignature = try .init(derRepresentation: outcome.signature)
+    XCTAssertTrue(privateKey.publicKey.isValidSignature(signature, for: signedData))
+  }
+
+  func test_signAssertion_signsRequestedRelyingPartyID_whenStoredIDDiffersInCaseOnly() async throws {
+    let privateKey: P256.Signing.PrivateKey = .init()
+    self.useResource(
+      withSecret(
+        passkeyResource(.mock_1, relyingPartyID: "WebAuthn.IO", credentialID: Data([0x01])),
+        privateKey: privateKey
+      )
+    )
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+    let outcome: PasskeyAssertionOutcome = try await feature.signAssertion(
+      .mock_1,
+      assertionParameters(relyingPartyID: "webauthn.io")
+    )
+
+    // authenticatorData starts with SHA-256 of the relying party ID the request was made with
+    let requestedIDHash: Data = Data(SHA256.hash(data: Data("webauthn.io".utf8)))
+    XCTAssertEqual(outcome.authenticatorData.prefix(32), requestedIDHash)
     var signedData: Data = outcome.authenticatorData
     signedData.append(clientDataHash)
     let signature: P256.Signing.ECDSASignature = try .init(derRepresentation: outcome.signature)

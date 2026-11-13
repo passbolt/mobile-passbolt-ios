@@ -47,6 +47,9 @@ public struct ConfirmPermissionsContext: Sendable {
     @Sendable (OrderedSet<ResourcePermission>, PermissionSnapshot) async -> ConfirmPermissionsOutcome
   /// Invoked when the operator backs out; the flow returns to the originating form with nothing lost.
   public var onCancel: @Sendable () async -> Void
+  /// Relying party of a shared passkey, none for other resource types. Every recipient can sign in as the passkey's
+  /// account and only the relying party can revoke it, so the screen warns about it.
+  public var passkeyRelyingPartyID: String?
 
   public init(
     mode: ConfirmPermissionsMode,
@@ -54,12 +57,14 @@ public struct ConfirmPermissionsContext: Sendable {
     operatorID: User.ID,
     onConfirm:
       @escaping @Sendable (OrderedSet<ResourcePermission>, PermissionSnapshot) async -> ConfirmPermissionsOutcome,
-    onCancel: @escaping @Sendable () async -> Void
+    onCancel: @escaping @Sendable () async -> Void,
+    passkeyRelyingPartyID: String? = .none
   ) {
     self.mode = mode
     self.snapshot = snapshot
     self.operatorID = operatorID
     self.onConfirm = onConfirm
     self.onCancel = onCancel
+    self.passkeyRelyingPartyID = passkeyRelyingPartyID
   }
 }

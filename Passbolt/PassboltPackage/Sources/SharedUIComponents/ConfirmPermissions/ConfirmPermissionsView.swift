@@ -51,6 +51,12 @@ internal struct ConfirmPermissionsView: @MainActor ControlledView {
     with state: Controller.ViewState
   ) -> some View {
     VStack(spacing: 0) {
+      if let passkeyWarning: DisplayableString = state.passkeyWarning {
+        WarningView(message: passkeyWarning)
+          .padding(top: 8, leading: 16, bottom: 8, trailing: 16)
+          .accessibilityIdentifier("permissions.confirm.passkey.warning")
+      }
+
       if let ownershipWarning: DisplayableString = state.ownershipWarning {
         WarningView(message: ownershipWarning)
           .padding(top: 8, leading: 16, bottom: 8, trailing: 16)

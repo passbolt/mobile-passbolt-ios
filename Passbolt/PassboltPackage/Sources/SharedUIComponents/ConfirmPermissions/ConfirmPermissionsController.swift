@@ -53,6 +53,8 @@ internal final class ConfirmPermissionsController: @MainActor ViewController {
     internal var mode: ConfirmPermissionsMode
     internal var rows: Array<ConfirmPermissionRowItem>
     internal var loading: Bool = false
+    /// Set when the shared resource is a passkey. Informs only, it does not block confirmation.
+    internal var passkeyWarning: DisplayableString?
     /// Set when a recipient would receive access more than once - directly and by group, or by several groups.
     internal var duplicateWarning: DisplayableString?
     /// Set when the edited set breaks ``ConfirmPermissionsMode/ownershipRule``. Blocks confirmation, unlike the
@@ -101,6 +103,14 @@ internal final class ConfirmPermissionsController: @MainActor ViewController {
           snapshot: context.snapshot,
           editable: context.mode.isEditable
         ),
+        passkeyWarning: context.passkeyRelyingPartyID.map { (relyingPartyID: String) -> DisplayableString in
+          relyingPartyID.isEmpty
+            ? .localized(key: "resource.permission.confirm.passkey.warning.unknown")
+            : .localized(
+              key: "resource.permission.confirm.passkey.warning",
+              arguments: [relyingPartyID]
+            )
+        },
         duplicateWarning: Self.duplicateAccessWarning(
           for: initialPermissions,
           snapshot: context.snapshot

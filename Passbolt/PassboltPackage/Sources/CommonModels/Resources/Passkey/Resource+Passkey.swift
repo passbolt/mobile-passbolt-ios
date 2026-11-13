@@ -31,6 +31,14 @@ extension Resource {
     self.type.specification.slug == .v5Passkey
   }
 
+  /// Relying party named in passkey warnings: nil for other resource types, empty when the passkey has no
+  /// relying party - the warning is still due then, worded without the name.
+  public var passkeyWarningRelyingPartyID: String? {
+    guard self.isPasskey
+    else { return .none }
+    return self.meta.rp_id.stringValue ?? ""
+  }
+
   /// Passkey attributes read from metadata, nil if this is not a valid passkey resource.
   /// Missing required fields are initialized as empty strings, so empty values are rejected too.
   public var passkey: PasskeyCredential? {

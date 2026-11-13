@@ -53,10 +53,16 @@ internal struct ResourceDeleteAlertController: AlertController {
     self.title = "generic.are.you.sure"
     if let relyingPartyID: String = context.passkeyRelyingPartyID {
       // deleting a passkey in Passbolt does not unregister it at the relying party
-      self.message = .localized(
-        key: "resource.delete.passkey.message",
-        arguments: [relyingPartyID]
-      )
+      if relyingPartyID.isEmpty {
+        // the passkey stays registered there all the same, the message just cannot name it
+        self.message = "resource.delete.passkey.message.unknown"
+      }
+      else {
+        self.message = .localized(
+          key: "resource.delete.passkey.message",
+          arguments: [relyingPartyID]
+        )
+      }
     }
     else {
       self.message = "resource.delete.message"
