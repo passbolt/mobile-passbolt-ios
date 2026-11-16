@@ -34,7 +34,8 @@ public struct MetadataKeysService: Sendable {
   public var determineKeyType: @Sendable (Bool) -> EncryptionType?
   public var sendSessionKeys: @Sendable () async throws -> Void
   public var validatePinnedKey: @Sendable () async throws -> KeyValidationResult
-  public var trustCurrentKey: @Sendable () async throws -> Void
+  /// Pins and signs the active key, if it is the one with the `expected` fingerprint.
+  public var trustKey: @Sendable (_ expected: Fingerprint) async throws -> Void
   public var acknowledgeDeletedKey: @Sendable () async throws -> Void
   public var cleanupDecryptionCache: @Sendable () async throws -> Void
   public var hasAccessToSharedKey: @Sendable (MetadataKeyDTO.ID) async throws -> Bool
@@ -48,7 +49,7 @@ public struct MetadataKeysService: Sendable {
     determineKeyType: @escaping @Sendable (Bool) -> EncryptionType?,
     sendSessionKeys: @escaping @Sendable () async throws -> Void,
     validatePinnedKey: @escaping @Sendable () async throws -> KeyValidationResult,
-    trustCurrentKey: @escaping @Sendable () async throws -> Void,
+    trustKey: @escaping @Sendable (Fingerprint) async throws -> Void,
     acknowledgeDeletedKey: @escaping @Sendable () async throws -> Void,
     cleanupDecryptionCache: @escaping @Sendable () async throws -> Void,
     hasAccessToSharedKey: @escaping @Sendable (MetadataKeyDTO.ID) async throws -> Bool,
@@ -61,7 +62,7 @@ public struct MetadataKeysService: Sendable {
     self.determineKeyType = determineKeyType
     self.sendSessionKeys = sendSessionKeys
     self.validatePinnedKey = validatePinnedKey
-    self.trustCurrentKey = trustCurrentKey
+    self.trustKey = trustKey
     self.acknowledgeDeletedKey = acknowledgeDeletedKey
     self.cleanupDecryptionCache = cleanupDecryptionCache
     self.hasAccessToSharedKey = hasAccessToSharedKey
@@ -94,7 +95,7 @@ extension MetadataKeysService: LoadableFeature {
       determineKeyType: unimplemented1(),
       sendSessionKeys: unimplemented0(),
       validatePinnedKey: unimplemented0(),
-      trustCurrentKey: unimplemented0(),
+      trustKey: unimplemented1(),
       acknowledgeDeletedKey: unimplemented0(),
       cleanupDecryptionCache: unimplemented0(),
       hasAccessToSharedKey: unimplemented1(),

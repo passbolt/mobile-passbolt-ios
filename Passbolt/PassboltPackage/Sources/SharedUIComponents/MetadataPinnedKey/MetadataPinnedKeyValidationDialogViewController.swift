@@ -127,11 +127,22 @@ public final class MetadataPinnedKeyValidationDialogViewController: ViewControll
   }
 
   internal func trust() async throws {
-    if context.reason == .deleted {
+    switch context.reason {
+    case .deleted:
       try await metadataKeyService.acknowledgeDeletedKey()
-    }
-    else {
-      try await metadataKeyService.trustCurrentKey()
+
+    case .changed(_, let fingerprint):
+      do {
+        try await metadataKeyService.trustKey(fingerprint)
+      }
+      catch let error as MetadataKeyApprovalOutdated {
+        // Retrying cannot succeed - the next attempt shows the current key.
+        await revertNavigation()
+        throw error
+      }
+
+    case .unknown:
+      return  // nothing to trust
     }
     await revertNavigation()
 

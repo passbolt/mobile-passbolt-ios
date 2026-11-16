@@ -398,7 +398,7 @@ extension MetadataKeysService {
 
       guard let pinnedKey else {
         Diagnostics.logger.debug("No pinned key in local storage.")
-        try await trustCurrentKey()
+        try await trustKey(expected: metadataKey.fingerprint)
 
         return .valid
       }
@@ -513,8 +513,18 @@ extension MetadataKeysService {
       return try await sessionCryptography.encryptAndSignMessage(message, userPublicKey)
     }
 
-    @Sendable func trustCurrentKey() async throws {
+    @Sendable func trustKey(expected: Fingerprint) async throws {
       guard let metadataKey: CachedKeys = activeMetadataKey() else { return }
+
+      guard metadataKey.fingerprint.rawValue.uppercased() == expected.rawValue.uppercased()
+      else {
+        Diagnostics.logger.warning("Metadata key fingerprint does not match the expected value.")
+        throw
+          MetadataKeyApprovalOutdated
+          .error()
+          .recording(expected, for: "expectedFingerprint")
+          .recording(metadataKey.fingerprint, for: "activeFingerprint")
+      }
 
       // Repeated here - accepting the trust dialog must not pin a misdeclared key.
       guard metadataKey.fingerprintMatchesDeclaration
@@ -730,7 +740,7 @@ extension MetadataKeysService {
       determineKeyType: determineKeyType,
       sendSessionKeys: sendSessionKeys,
       validatePinnedKey: validatePinnedKey,
-      trustCurrentKey: trustCurrentKey,
+      trustKey: trustKey(expected:),
       acknowledgeDeletedKey: acknowledgeDeletedKey,
       cleanupDecryptionCache: cleanupDecryptionCache,
       hasAccessToSharedKey: hasAccessToSharedKey,

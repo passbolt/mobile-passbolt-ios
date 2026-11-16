@@ -25,7 +25,7 @@ import TestExtensions
 import XCTest
 
 @testable import PassboltMetadata
-
+// swift-format-ignore: AlwaysUseLowerCamelCase
 final class MetadataKeysServiceTests: LoadableFeatureTestCase<MetadataKeysService>, @unchecked Sendable {
 
   override class var testedImplementationScope: any FeaturesScope.Type {
@@ -1053,7 +1053,7 @@ final class MetadataKeysServiceTests: LoadableFeatureTestCase<MetadataKeysServic
 
   func testTrustingKey_withoutActiveKey_shouldDoNothig() async throws {
     let testedInstance: MetadataKeysService = try self.testedInstance()
-    try await testedInstance.trustCurrentKey()
+    try await testedInstance.trustKey("fingerprint")
     // no error should be thrown, no mock should be needed
   }
 
@@ -1142,7 +1142,7 @@ final class MetadataKeysServiceTests: LoadableFeatureTestCase<MetadataKeysServic
     let testedInstance: MetadataKeysService = try self.testedInstance()
     try await testedInstance.initialize()
 
-    try await testedInstance.trustCurrentKey()
+    try await testedInstance.trustKey("fingerprint")
 
     await fulfillment(
       of: [storeKeyExpectation, fetchKeyExpectation],
@@ -1237,7 +1237,7 @@ final class MetadataKeysServiceTests: LoadableFeatureTestCase<MetadataKeysServic
     try await testedInstance.initialize()
 
     // Must not rethrow - signature already exists server-side.
-    try await testedInstance.trustCurrentKey()
+    try await testedInstance.trustKey("fingerprint")
 
     await fulfillment(of: [storeKeyExpectation], timeout: 1.0)
   }
@@ -1320,7 +1320,7 @@ final class MetadataKeysServiceTests: LoadableFeatureTestCase<MetadataKeysServic
     asyncTestThrows(
       NetworkRequestValidationFailure.self,
       test: {
-        try await testedInstance.trustCurrentKey()
+        try await testedInstance.trustKey("fingerprint")
       }
     )
   }
@@ -1406,7 +1406,7 @@ final class MetadataKeysServiceTests: LoadableFeatureTestCase<MetadataKeysServic
     let testedInstance: MetadataKeysService = try self.testedInstance()
     try await testedInstance.initialize()
 
-    try await testedInstance.trustCurrentKey()
+    try await testedInstance.trustKey("fingerprint")
     await fulfillment(of: [storeKeyExpectation], timeout: 1.0)
   }
 
@@ -1435,10 +1435,10 @@ final class MetadataKeysServiceTests: LoadableFeatureTestCase<MetadataKeysServic
     try await testedInstance.initialize()
 
     do {
-      try await testedInstance.trustCurrentKey()
+      try await testedInstance.trustKey("ACTUAL_KEY_FINGERPRINT")
       XCTFail("Trusting a key the server misdeclared should fail.")
     }
-    catch {
+    catch is PGPFingerprintMismatch {
       // expected
     }
   }
@@ -1474,7 +1474,7 @@ final class MetadataKeysServiceTests: LoadableFeatureTestCase<MetadataKeysServic
     try await testedInstance.initialize()
 
     do {
-      try await testedInstance.trustCurrentKey()
+      try await testedInstance.trustKey("fingerprint")
       XCTFail(
         """
         Trusting the metadata key should fail when the public key stored for the current user does
@@ -2162,7 +2162,7 @@ extension MetadataKeysServiceTests {
     try await testedInstance.acknowledgeDeletedKey()
     serverKeys.set([.mock(fingerPrint: "fingerprint", modified: .now, modifiedBy: .mock_admin)])
     try await testedInstance.initialize()
-    try await testedInstance.trustCurrentKey()
+    try await testedInstance.trustKey("fingerprint")
 
     await assertValid(
       try await testedInstance.validatePinnedKey(),
@@ -2307,7 +2307,7 @@ extension MetadataKeysServiceTests {
     try await testedInstance.acknowledgeDeletedKey()
     serverKeys.set([.mock(fingerPrint: "fingerprint", modified: deletedKeyModified, modifiedBy: .mock_admin)])
     try await testedInstance.initialize()
-    try await testedInstance.trustCurrentKey()
+    try await testedInstance.trustKey("fingerprint")
 
     await assertValid(
       try await testedInstance.validatePinnedKey(),
@@ -2377,6 +2377,90 @@ extension MetadataKeysServiceTests {
         privateKeyUpdates.access { (count: inout Int) in count += 1 }
         return .init(userId: .mock_1, data: "", createdBy: nil, modifiedBy: nil)
       }
+    )
+  }
+}
+
+// MARK: - Trusting the approved key
+// swift-format-ignore: AlwaysUseLowerCamelCase
+extension MetadataKeysServiceTests {
+
+  func testTrustingKey_whenActiveKeyChangedAfterApproval_shouldNotSignNorPin() async throws {
+    let currentKeyFingerprint: CriticalState<Fingerprint> = .init("SHOWN_FINGERPRINT")
+    let pinnedKey: CriticalState<JSON?> = .init(
+      MetadataPinnedKeyMock(fingerPrint: "OLD_FINGERPRINT", modified: .now.addingTimeInterval(-3600)).data
+    )
+    let privateKeyUpdates: CriticalState<Int> = .init(0)
+    patch(
+      \MetadataKeysFetchNetworkOperation.execute,
+      with: { _ async throws -> Array<MetadataKeyDTO> in
+        [.mock(fingerPrint: currentKeyFingerprint.get(), modified: .now, modifiedBy: .mock_admin)]
+      }
+    )
+    patch(
+      \PGP.extractFingerprint,
+      with: { (key: ArmoredPGPPublicKey) -> Result<Fingerprint, Error> in
+        key == "public key"
+          ? .success("CURRENT_USER_FINGERPRINT")
+          : .success(currentKeyFingerprint.get())
+      }
+    )
+    patch(
+      \MetadataKeyDataStore.loadPinnedMetadataKey,
+      with: { _ throws -> JSON? in
+        pinnedKey.get()
+      }
+    )
+    patch(
+      \MetadataKeyDataStore.storePinnedMetadataKey,
+      with: { (json: JSON, _) throws -> Void in
+        pinnedKey.set(json)
+      }
+    )
+    patch(
+      \UserDetailsFetchDatabaseOperation.execute,
+      with: always(.mock_1)
+    )
+    patch(
+      \UsersPublicKeysFetchDatabaseOperation.execute,
+      with: always([.init(userID: .mock_ada, publicKey: "public key")])
+    )
+    patch(
+      \SessionCryptography.encryptAndSignMessage,
+      with: always(.init(rawValue: "signed message"))
+    )
+    patch(
+      \MetadataUpdatePrivateKeyNetworkOperation.execute,
+      with: { _ async throws -> MetadataUpdatePrivateKeyNetworkOperationDescription.Output in
+        privateKeyUpdates.access { (count: inout Int) in count += 1 }
+        return .init(userId: .mock_1, data: "", createdBy: nil, modifiedBy: nil)
+      }
+    )
+
+    let testedInstance: MetadataKeysService = try self.testedInstance()
+    try await testedInstance.initialize()
+    await assertInvalid(
+      try await testedInstance.validatePinnedKey(),
+      expectedFailure: .changed("mock 1", "SHOWN_FINGERPRINT"),
+      "The shown key needs approval."
+    )
+
+    // The key is replaced while the dialog is open.
+    currentKeyFingerprint.set("REPLACED_FINGERPRINT")
+    try await testedInstance.initialize()
+
+    do {
+      try await testedInstance.trustKey("SHOWN_FINGERPRINT")
+      XCTFail("Approving the shown key must not trust a different one.")
+    }
+    catch is MetadataKeyApprovalOutdated {
+      // expected
+    }
+    XCTAssertEqual(privateKeyUpdates.get(), 0, "A key that was not shown must not be signed.")
+    XCTAssertEqual(
+      pinnedKey.get().flatMap { (json: JSON) -> String? in json[keyPath: \.fingerprint].stringValue },
+      "OLD_FINGERPRINT",
+      "A key that was not shown must not be pinned."
     )
   }
 }
