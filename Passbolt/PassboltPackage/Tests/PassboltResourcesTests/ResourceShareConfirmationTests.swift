@@ -833,3 +833,221 @@ extension ResourceShareConfirmationTests {
     )
   }
 }
+
+// MARK: - Recipients outside the confirmed set
+
+// swift-format-ignore: AlwaysUseLowerCamelCase
+extension ResourceShareConfirmationTests {
+
+  func test_applyToSharedResource_throwsDrift_forARecipientPickedAndThenRemoved() async throws {
+    var snapshot: PermissionSnapshot = .empty
+    snapshot.permissions = [.user(id: .mock_ada, permission: .owner, permissionID: .mock_1)]
+    snapshot.users[.mock_1] = PermissionSnapshotUser.mock(id: .mock_1)
+    // Picked, then removed.
+    snapshot.users[.mock_2] = PermissionSnapshotUser.mock(id: .mock_2)
+    let confirmed: OrderedSet<ResourcePermission> = snapshot.permissions.union([
+      .user(id: .mock_1, permission: .read, permissionID: .none)
+    ])
+
+    patch(
+      \PermissionSnapshotService.drift,
+      with: always(.none)
+    )
+    patch(
+      \ResourceSimulateShareNetworkOperation.execute,
+      with: always(.init(changes: [.added: [.mock_1, .mock_2]]))
+    )
+    self.prepareSecretEncryptionThatMustNotHappen()
+
+    let sut: ResourceShareConfirmation = try self.testedInstance()
+
+    await verifyIf(
+      try await sut.applyToSharedResource(.mock_1, confirmed, snapshot),
+      throws: PermissionDriftDetected.self,
+      "A recipient the operator removed must not receive the secret"
+    )
+  }
+
+  func test_applyToCreatedResource_throwsDrift_forAFolderHolderLeftOut() async throws {
+    // A folder holder left out of the resource.
+    var snapshot: PermissionSnapshot = .mock(
+      permissions: [
+        .user(id: .mock_ada, permission: .owner, permissionID: .mock_1),
+        .user(id: .mock_2, permission: .read, permissionID: .mock_2),
+      ]
+    )
+    snapshot.users[.mock_1] = PermissionSnapshotUser.mock(id: .mock_1)
+    let confirmed: OrderedSet<ResourcePermission> = [
+      .user(id: .mock_ada, permission: .owner, permissionID: .none),
+      .user(id: .mock_1, permission: .read, permissionID: .none),
+    ]
+
+    patch(
+      \PermissionSnapshotService.drift,
+      with: always(.none)
+    )
+    patch(
+      \ResourceSimulateShareNetworkOperation.execute,
+      with: always(.init(changes: [.added: [.mock_1, .mock_2]]))
+    )
+    self.prepareSecretEncryptionThatMustNotHappen()
+
+    let sut: ResourceShareConfirmation = try self.testedInstance()
+
+    await verifyIf(
+      try await sut.applyToCreatedResource(.mock_1, .init(), confirmed, snapshot),
+      throws: PermissionDriftDetected.self,
+      "A folder holder the operator left out must not receive the secret"
+    )
+  }
+
+  func test_applyToSharedResource_encryptsTheSecret_forTheMembersOfAConfirmedGroup() async throws {
+    var snapshot: PermissionSnapshot = .empty
+    snapshot.permissions = [.user(id: .mock_ada, permission: .owner, permissionID: .mock_1)]
+    snapshot.users[.mock_2] = PermissionSnapshotUser.mock(id: .mock_2)
+    snapshot.groups[.mock_1] = .init(id: .mock_1, name: "Team", members: [.mock_2])
+    let confirmed: OrderedSet<ResourcePermission> = snapshot.permissions.union([
+      .userGroup(id: .mock_1, permission: .read, permissionID: .none)
+    ])
+
+    patch(
+      \PermissionSnapshotService.drift,
+      with: always(.none)
+    )
+    patch(
+      \ResourceSimulateShareNetworkOperation.execute,
+      with: always(.init(changes: [.added: [.mock_2]]))
+    )
+    self.patchUnexpectedRecipientsWithTheServiceContract()
+    patch(
+      \ResourceSecretFetchNetworkOperation.execute,
+      with: always(.init(data: "encrypted-secret"))
+    )
+    patch(
+      \SessionCryptography.decryptMessage,
+      with: always("decrypted-secret")
+    )
+    patch(
+      \SessionCryptography.encryptAndSignMessage,
+      with: always(.init(rawValue: "re-encrypted"))
+    )
+    patch(
+      \SessionData.refreshIfNeeded,
+      with: always(Void())
+    )
+    let shared: XCTestExpectation = .init(description: "the group member receives the secret")
+    patch(
+      \ResourceShareNetworkOperation.execute,
+      with: { request in
+        XCTAssertEqual(request.body.newSecrets.map(\.recipient), [.mock_2])
+        shared.fulfill()
+      }
+    )
+
+    let sut: ResourceShareConfirmation = try self.testedInstance()
+
+    await verifyIfNotThrows(
+      try await sut.applyToSharedResource(.mock_1, confirmed, snapshot)
+    )
+    await fulfillment(of: [shared], timeout: 1.0)
+  }
+
+  func test_applyToCreatedResource_encryptsTheSecret_forTheMembersOfAConfirmedGroup() async throws {
+    let snapshot: PermissionSnapshot = .mock(
+      permissions: [
+        .user(id: .mock_ada, permission: .owner, permissionID: .mock_1),
+        .userGroup(id: .mock_1, permission: .read, permissionID: .mock_2),
+      ],
+      groups: [.mock_1: .init(id: .mock_1, name: "Team", members: [.mock_2])]
+    )
+    let confirmed: OrderedSet<ResourcePermission> = [
+      .user(id: .mock_ada, permission: .owner, permissionID: .none),
+      .userGroup(id: .mock_1, permission: .read, permissionID: .none),
+    ]
+
+    patch(
+      \PermissionSnapshotService.drift,
+      with: always(.none)
+    )
+    patch(
+      \ResourceSimulateShareNetworkOperation.execute,
+      with: always(.init(changes: [.added: [.mock_2]]))
+    )
+    self.patchUnexpectedRecipientsWithTheServiceContract()
+    patch(
+      \ResourceSecretFetchNetworkOperation.execute,
+      with: always(.init(data: "encrypted-secret"))
+    )
+    patch(
+      \SessionCryptography.decryptMessage,
+      with: always("decrypted-secret")
+    )
+    patch(
+      \SessionCryptography.encryptAndSignMessage,
+      with: always(.init(rawValue: "re-encrypted"))
+    )
+    patch(
+      \SessionData.refreshIfNeeded,
+      with: always(Void())
+    )
+    let shared: XCTestExpectation = .init(description: "the group member receives the secret")
+    patch(
+      \ResourceShareNetworkOperation.execute,
+      with: { request in
+        XCTAssertEqual(request.body.newSecrets.map(\.recipient), [.mock_2])
+        shared.fulfill()
+      }
+    )
+
+    let sut: ResourceShareConfirmation = try self.testedInstance()
+
+    await verifyIfNotThrows(
+      try await sut.applyToCreatedResource(.mock_1, .init(), confirmed, snapshot)
+    )
+    await fulfillment(of: [shared], timeout: 1.0)
+  }
+
+  /// Mirrors the real service: reports recipients the given snapshot does not describe.
+  private func patchUnexpectedRecipientsWithTheServiceContract() {
+    patch(
+      \PermissionSnapshotService.unexpectedRecipients,
+      with: { (snapshot: PermissionSnapshot, added: Array<User.ID>) -> OrderedSet<User.ID> in
+        OrderedSet(
+          added.filter { (userID: User.ID) -> Bool in
+            snapshot.user(userID) == nil
+          }
+        )
+      }
+    )
+  }
+
+  /// Fails the test, rather than trapping, if the secret is fetched or shared.
+  private func prepareSecretEncryptionThatMustNotHappen() {
+    self.patchUnexpectedRecipientsWithTheServiceContract()
+    patch(
+      \ResourceSecretFetchNetworkOperation.execute,
+      with: { _ in
+        XCTFail("The secret must not be fetched for a recipient outside the confirmed set")
+        return .init(data: "encrypted-secret")
+      }
+    )
+    patch(
+      \SessionCryptography.decryptMessage,
+      with: always("decrypted-secret")
+    )
+    patch(
+      \SessionCryptography.encryptAndSignMessage,
+      with: always(.init(rawValue: "re-encrypted"))
+    )
+    patch(
+      \SessionData.refreshIfNeeded,
+      with: always(Void())
+    )
+    patch(
+      \ResourceShareNetworkOperation.execute,
+      with: { _ in
+        XCTFail("Nothing may be shared when a recipient falls outside the confirmed set")
+      }
+    )
+  }
+}

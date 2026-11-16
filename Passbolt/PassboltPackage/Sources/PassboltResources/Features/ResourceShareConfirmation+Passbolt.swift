@@ -47,15 +47,22 @@ extension ResourceShareConfirmation {
     let resourceSimulateShareNetworkOperation: ResourceSimulateShareNetworkOperation = try features.instance()
     let resourceSecretFetchNetworkOperation: ResourceSecretFetchNetworkOperation = try features.instance()
 
-    /// Re-encrypts the resource secret for the newly-added recipients using the snapshot's public keys (which may
-    /// include recipients not yet present in the local database). Returns encrypted messages for the atomic share.
+    /// Re-encrypts the resource secret for the newly-added recipients using the keys in `confirmedRecipients`.
     @Sendable func encryptSecret(
       _ resourceID: Resource.ID,
       forAdded addedRecipients: Array<User.ID>,
-      using snapshot: PermissionSnapshot
+      using confirmedRecipients: PermissionSnapshot
     ) async throws -> OrderedSet<EncryptedMessage> {
       guard addedRecipients.isEmpty == false
       else { return .init() }
+
+      // Resolve every recipient before the secret is fetched.
+      let recipients: Array<PermissionSnapshotUser> = try addedRecipients.map {
+        (userID: User.ID) throws -> PermissionSnapshotUser in
+        guard let recipient: PermissionSnapshotUser = confirmedRecipients.user(userID)
+        else { throw PermissionDriftDetected.error() }
+        return recipient
+      }
 
       let encryptedSecret: ResourceSecretFetchNetworkOperationResult =
         try await resourceSecretFetchNetworkOperation(.init(resourceID: resourceID))
@@ -65,17 +72,12 @@ extension ResourceShareConfirmation {
       )
 
       var newSecrets: OrderedSet<EncryptedMessage> = .init()
-      for userID: User.ID in addedRecipients {
-        guard let recipient: PermissionSnapshotUser = snapshot.user(userID)
-        else {
-          // A recipient the confirmed snapshot never described - treat as drift defensively.
-          throw PermissionDriftDetected.error()
-        }
+      for recipient: PermissionSnapshotUser in recipients {
         let message: ArmoredPGPMessage = try await sessionCryptography.encryptAndSignMessage(
           secret,
           recipient.publicKey
         )
-        newSecrets.append(.init(recipient: userID, message: message))
+        newSecrets.append(.init(recipient: recipient.id, message: message))
       }
       return newSecrets
     }
@@ -186,9 +188,10 @@ extension ResourceShareConfirmation {
           )
         )
       let addedRecipients: Array<User.ID> = simulation.changes[.added] ?? .init()
+      let confirmedRecipients: PermissionSnapshot = snapshot.restricted(to: confirmed)
 
       // Drift: the folder must still match the confirmed snapshot, and every recipient the dry-run reports must
-      // have been part of that snapshot. Otherwise abort - the resource stays private, owned by the operator.
+      // be one the operator confirmed. Otherwise abort - the resource stays private, owned by the operator.
       let currentFolderSnapshot: PermissionSnapshot = try await permissionSnapshotService.forFolder(folderID)
       let currentSnapshot: PermissionSnapshot = try await recapturingAddedRecipients(
         of: snapshot,
@@ -196,14 +199,14 @@ extension ResourceShareConfirmation {
       )
       let folderDrift: PermissionDrift = permissionSnapshotService.drift(snapshot, currentSnapshot)
       guard folderDrift.hasDrift == false,
-        permissionSnapshotService.unexpectedRecipients(snapshot, addedRecipients).isEmpty
+        permissionSnapshotService.unexpectedRecipients(confirmedRecipients, addedRecipients).isEmpty
       else {
         throw PermissionDriftDetected.error(drift: folderDrift)
       }
 
-      // Encrypt the (existing) secret for each newly-added recipient using the snapshot's public keys.
+      // Encrypt the (existing) secret for each newly-added recipient.
       let newSecrets: OrderedSet<EncryptedMessage> =
-        try await encryptSecret(resourceID, forAdded: addedRecipients, using: snapshot)
+        try await encryptSecret(resourceID, forAdded: addedRecipients, using: confirmedRecipients)
 
       // One atomic share call. The operator's own permission follows separately: the server evaluates a request
       // against the principal making it, and a self-downgrade would invalidate the rest of it.
@@ -298,11 +301,12 @@ extension ResourceShareConfirmation {
           )
         )
       let addedRecipients: Array<User.ID> = simulation.changes[.added] ?? .init()
-      guard permissionSnapshotService.unexpectedRecipients(snapshot, addedRecipients).isEmpty
+      let confirmedRecipients: PermissionSnapshot = snapshot.restricted(to: confirmed)
+      guard permissionSnapshotService.unexpectedRecipients(confirmedRecipients, addedRecipients).isEmpty
       else { throw PermissionDriftDetected.error() }
 
       let newSecrets: OrderedSet<EncryptedMessage> =
-        try await encryptSecret(resourceID, forAdded: addedRecipients, using: snapshot)
+        try await encryptSecret(resourceID, forAdded: addedRecipients, using: confirmedRecipients)
 
       let isOperators: (ResourcePermission) -> Bool = { (permission: ResourcePermission) -> Bool in
         permission.userID == currentAccount.userID

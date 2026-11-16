@@ -146,4 +146,16 @@ extension PermissionSnapshot {
     }
     return users
   }
+
+  /// Narrows `users` to the recipients of `confirmed` - see ``recipients(of:)``.
+  internal func restricted(
+    to confirmed: OrderedSet<ResourcePermission>
+  ) -> PermissionSnapshot {
+    let recipientIDs: OrderedSet<User.ID> = self.recipients(of: confirmed)
+    var restricted: PermissionSnapshot = self
+    restricted.users = self.users.filter { (entry: (key: User.ID, value: PermissionSnapshotUser)) -> Bool in
+      recipientIDs.contains(entry.key)
+    }
+    return restricted
+  }
 }

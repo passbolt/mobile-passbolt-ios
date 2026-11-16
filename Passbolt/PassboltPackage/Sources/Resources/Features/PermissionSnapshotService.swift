@@ -31,9 +31,8 @@ import Features
 /// cache): first the current permissions of the resource or folder are fetched, then every referenced user and
 /// group is expanded by id to gather membership, public keys and fingerprints.
 ///
-/// The create flow additionally runs the existing share dry-run (`ResourceSimulateShareNetworkOperation`) and
-/// feeds its newly-added recipients into ``unexpectedRecipients(_:_:)`` - a recipient the operator never saw is
-/// treated as drift.
+/// Both share flows feed the dry-run's (`ResourceSimulateShareNetworkOperation`) newly-added recipients into
+/// ``unexpectedRecipients(_:_:)`` - one outside the confirmed set is treated as drift.
 public struct PermissionSnapshotService: Sendable {
 
   /// Builds a snapshot from a resource's current server permissions.
@@ -47,7 +46,7 @@ public struct PermissionSnapshotService: Sendable {
       async throws -> PermissionSnapshot
   /// Compares the current snapshot against the confirmed one across permissions, fingerprints and memberships.
   public var drift: @Sendable (_ confirmed: PermissionSnapshot, _ current: PermissionSnapshot) -> PermissionDrift
-  /// Recipients reported by the create-flow dry-run that were not part of the confirmed snapshot.
+  /// Recipients reported by the share dry-run that the given snapshot does not describe.
   public var unexpectedRecipients:
     @Sendable (_ confirmed: PermissionSnapshot, _ simulatedAdded: Array<User.ID>) ->
       OrderedSet<User.ID>
