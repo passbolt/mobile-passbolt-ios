@@ -305,4 +305,78 @@ final class ResourceNetworkOperationDispatchTests: FeaturesTestCase {
     )
     await fulfillment(of: [sharedEncryptionExpectation, editNetworkOperationExpectation], timeout: 1)
   }
+
+  func test_givenV5ResourceOnOlderSharedKey_whenEditing_shouldEncryptWithCurrentSharedKey() async throws {
+    let olderMetadataKeyID: MetadataKeyDTO.ID = .init()
+    let currentMetadataKeyID: MetadataKeyDTO.ID = .init()
+    let usedEncryption: CriticalState<MetadataKeysService.EncryptionType?> = .init(.none)
+    let sentMetadataKeyID: CriticalState<MetadataKeyDTO.ID?> = .init(.none)
+    patch(
+      \MetadataKeysService.determineKeyType,
+      with: always(.sharedKey(currentMetadataKeyID))
+    )
+    patch(
+      \MetadataKeysService.encrypt,
+      with: { (input: String, encryptionType: MetadataKeysService.EncryptionType) async throws -> ArmoredPGPMessage? in
+        usedEncryption.set(encryptionType)
+        return .init(rawValue: input)
+      }
+    )
+    patch(
+      \ResourceEditNetworkOperation.execute,
+      with: { (input: ResourceEditNetworkOperationVariable) async throws -> ResourceEditNetworkOperationResult in
+        sentMetadataKeyID.set(input.metadataKeyID)
+        return .init(resource: .mock_1)
+      }
+    )
+
+    let sut: ResourceNetworkOperationDispatch = try self.testedInstance()
+    _ = try await sut.editResource(
+      .init(
+        type: .init(id: .mock_1, slug: .v5Default),
+        metadataKeyId: olderMetadataKeyID,
+        metadataKeyType: .shared
+      ),
+      .mock_1,
+      ResourceNetworkOperationDispatch.Secrets([.mock_1])
+    )
+
+    XCTAssertEqual(usedEncryption.get(), .sharedKey(currentMetadataKeyID))
+    XCTAssertEqual(sentMetadataKeyID.get(), currentMetadataKeyID)
+  }
+
+  func test_givenV5ResourceOnSharedKey_whenNoSharedKeyIsUsable_shouldNotEncryptWithResourceKey() async throws {
+    let encrypted: CriticalState<Bool> = .init(false)
+    patch(
+      \MetadataKeysService.determineKeyType,
+      with: always(.none)
+    )
+    patch(
+      \MetadataKeysService.encrypt,
+      with: { (input: String, _: MetadataKeysService.EncryptionType) async throws -> ArmoredPGPMessage? in
+        encrypted.set(true)
+        return .init(rawValue: input)
+      }
+    )
+    patch(
+      \ResourceEditNetworkOperation.execute,
+      with: always(.init(resource: .mock_1))
+    )
+
+    let sut: ResourceNetworkOperationDispatch = try self.testedInstance()
+    await verifyIf(
+      try await sut.editResource(
+        .init(
+          type: .init(id: .mock_1, slug: .v5Default),
+          metadataKeyId: .init(),
+          metadataKeyType: .shared
+        ),
+        .mock_1,
+        ResourceNetworkOperationDispatch.Secrets([.mock_1])
+      ),
+      throws: MetadataEncryptionKeyUnavailableError.self,
+      "Should throw MetadataEncryptionKeyUnavailableError"
+    )
+    XCTAssertFalse(encrypted.get(), "Metadata must not be encrypted with the key stored on the resource.")
+  }
 }

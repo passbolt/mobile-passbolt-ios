@@ -366,6 +366,104 @@ final class MetadataKeysServiceTests: LoadableFeatureTestCase<MetadataKeysServic
     XCTAssertEqual(result?.1, metadataKey.id)
   }
 
+  func testEncryptingForSharing_withSeveralActiveKeys_usesNewestKey() async throws {
+    let newestKey: MetadataKeyDTO = .mock(id: .init(), fingerPrint: "fingerprint", modified: .now)
+    patch(
+      \MetadataKeysFetchNetworkOperation.execute,
+      with: always([newestKey] + Array<MetadataKeyDTO>.olderActiveKeys)
+    )
+    patch(
+      \PGP.encrypt,
+      with: { _, _ in .success("encryptedMessage") }
+    )
+
+    let testedInstance: MetadataKeysService = try self.testedInstance()
+    try await testedInstance.initialize()
+    let result: (ArmoredPGPMessage, MetadataKeyDTO.ID)? = try await testedInstance.encryptForSharing("message")
+
+    XCTAssertEqual(result?.1, newestKey.id, "Only the key checked by validation may be used for encryption.")
+  }
+
+  func testDeterminingKeyType_withSeveralActiveKeys_usesNewestKey() async throws {
+    let newestKey: MetadataKeyDTO = .mock(id: .init(), fingerPrint: "fingerprint", modified: .now)
+    patch(
+      \MetadataKeysFetchNetworkOperation.execute,
+      with: always([newestKey] + Array<MetadataKeyDTO>.olderActiveKeys)
+    )
+    patch(
+      \MetadataSettingsService.keysSettings,
+      with: always(
+        .init(
+          allowUsageOfPersonalKeys: false,
+          zeroKnowledgeKeyShare: false
+        )
+      )
+    )
+
+    let testedInstance: MetadataKeysService = try self.testedInstance()
+    try await testedInstance.initialize()
+
+    XCTAssertEqual(
+      testedInstance.determineKeyType(true),
+      .sharedKey(newestKey.id),
+      "Only the key checked by validation may be used for encryption."
+    )
+  }
+
+  func testDeterminingKeyType_withActiveKeysModifiedAtSameTime_picksByLowestID() async throws {
+    let modified: Date = .now
+    let keys: Array<MetadataKeyDTO> = [
+      .mock(id: .init(), fingerPrint: "fingerprint", modified: modified),
+      .mock(id: .init(), fingerPrint: "fingerprint", modified: modified),
+    ]
+    let expectedID: MetadataKeyDTO.ID? =
+      keys
+      .map(\.id)
+      .min(by: { (lhs: MetadataKeyDTO.ID, rhs: MetadataKeyDTO.ID) -> Bool in
+        lhs.rawValue.rawValue.uuidString < rhs.rawValue.rawValue.uuidString
+      })
+    patch(
+      \MetadataKeysFetchNetworkOperation.execute,
+      with: always(keys)
+    )
+    patch(
+      \MetadataSettingsService.keysSettings,
+      with: always(
+        .init(
+          allowUsageOfPersonalKeys: false,
+          zeroKnowledgeKeyShare: false
+        )
+      )
+    )
+
+    let testedInstance: MetadataKeysService = try self.testedInstance()
+    try await testedInstance.initialize()
+
+    XCTAssertEqual(testedInstance.determineKeyType(true), expectedID.map(MetadataKeysService.EncryptionType.sharedKey))
+  }
+
+  func testDeterminingKeyType_whenNewestKeyHasNoPrivateCopy_shouldNotFallBackToOlderKey() async throws {
+    let newestKey: MetadataKeyDTO = .mock(id: .init(), fingerPrint: "fingerprint", modified: .now, privateKeys: [])
+    patch(
+      \MetadataKeysFetchNetworkOperation.execute,
+      with: always([newestKey] + Array<MetadataKeyDTO>.olderActiveKeys)
+    )
+    patch(
+      \MetadataSettingsService.keysSettings,
+      with: always(
+        .init(
+          allowUsageOfPersonalKeys: false,
+          zeroKnowledgeKeyShare: false
+        )
+      )
+    )
+
+    let testedInstance: MetadataKeysService = try self.testedInstance()
+    try await testedInstance.initialize()
+
+    XCTAssertNil(testedInstance.determineKeyType(true))
+  }
+
   func testGivenMessage_whenSharingRequestedAndNoKeysAreExpired_shouldReturnNil() async throws {
     let metadataKey: MetadataKeyDTO = .mock(expired: .now)
     patch(
@@ -2044,6 +2142,17 @@ extension MetadataKeyDTO.MetadataPrivateKey {
 }
 
 private struct MockError: Error {}
+
+extension Array where Element == MetadataKeyDTO {
+
+  /// Many keys, so picking by dictionary order rarely lands on the newest one.
+  fileprivate static var olderActiveKeys: Self {
+    (1 ... 15)
+      .map { (offset: Int) -> MetadataKeyDTO in
+        .mock(id: .init(), fingerPrint: "fingerprint", modified: Date.now.addingTimeInterval(-3600 * Double(offset)))
+      }
+  }
+}
 
 extension MetadataKeysServiceTests {
 

@@ -152,11 +152,18 @@ extension ResourceNetworkOperationDispatch {
       withID id: Resource.ID,
       secrets: Secrets?
     ) async throws -> ResourceEditNetworkOperationResult {
-      var resource = resource
+      var resource: Resource = resource
 
-      if let metadataKeyType = metadataKeysService.determineKeyType(resource.isShared) {
-        resource.updateMetadataKey(metadataKeyType)
+      guard
+        let metadataKeyType: MetadataKeysService.EncryptionType = metadataKeysService.determineKeyType(
+          resource.isShared
+        )
+      else {
+        throw MetadataEncryptionKeyUnavailableError.error(
+          context: .context(.message("No usable shared metadata key to edit the resource"))
+        )
       }
+      resource.updateMetadataKey(metadataKeyType)
 
       let validatedMetadataProperties: ValidatedMetadataProperties = try .init(
         resource: resource,
@@ -271,7 +278,7 @@ extension Resource {
 
   fileprivate mutating func updateMetadataKey(_ encryptionType: MetadataKeysService.EncryptionType) {
     switch encryptionType {
-    case .sharedKey(let keyId) where self.metadataKeyType != .shared:
+    case .sharedKey(let keyId):
       self.metadataKeyId = keyId
       self.metadataKeyType = .shared
     case .userKey where self.metadataKeyType != .user:

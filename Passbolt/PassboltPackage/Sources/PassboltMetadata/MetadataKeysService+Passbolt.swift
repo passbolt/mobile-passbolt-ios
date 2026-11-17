@@ -70,11 +70,15 @@ extension MetadataKeysService {
     let cachedSessionKeys: CriticalState<SessionKeysCache> = .init(.empty)
     let configuredDecryptors: CriticalState<Dictionary<EncryptionType, ConfiguredDecryptor>> = .init(.init())
 
-    @Sendable func activeMetadataKey() -> CachedKeys? {
+    /// Newest active key - the one validated and picked for new shared encryption.
+    @Sendable nonisolated func activeMetadataKey() -> CachedKeys? {
       cachedKeys.get().values
         .filter { $0.expired == .none && $0.deleted == .none }
-        .sorted(by: { $0.modifiedAt > $1.modifiedAt })
-        .first
+        .min(by: { (lhs: CachedKeys, rhs: CachedKeys) -> Bool in
+          lhs.modifiedAt != rhs.modifiedAt
+            ? lhs.modifiedAt > rhs.modifiedAt
+            : lhs.id.rawValue.rawValue.uuidString < rhs.id.rawValue.rawValue.uuidString
+        })
     }
 
     @Sendable func verifiedMetadataKey(
@@ -254,8 +258,7 @@ extension MetadataKeysService {
 
     @Sendable func encryptForSharing(message: String) async throws -> (ArmoredPGPMessage, MetadataKeyDTO.ID)? {
       guard
-        let sharedKey: CachedKeys = cachedKeys.get()
-          .values.first(where: { $0.expired == .none && $0.deleted == .none }),
+        let sharedKey: CachedKeys = activeMetadataKey(),
         let result: ArmoredPGPMessage = try await encrypt(message: message, with: .sharedKey(sharedKey.id))
       else {
         return nil
@@ -671,10 +674,7 @@ extension MetadataKeysService {
     @Sendable nonisolated func determineKeyType(_ sharedResource: Bool) -> EncryptionType? {
       let areUserKeysAllowed: Bool = metadataSettings.keysSettings().allowUsageOfPersonalKeys
       if sharedResource || areUserKeysAllowed == false {
-        if let sharedKey: CachedKeys = cachedKeys.get().values
-          .first(where: {
-            $0.expired == .none && $0.deleted == .none
-          }),
+        if let sharedKey: CachedKeys = activeMetadataKey(),
           sharedKey.privateKeys.isEmpty == false
         {
           return .sharedKey(sharedKey.id)
