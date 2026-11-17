@@ -214,6 +214,33 @@ final class ResourceShareConfirmationTests: FeaturesTestCase {
     )
   }
 
+  /// The key cache may be replaced after the resource was created, so the share step checks the key again.
+  func test_applyToCreatedResource_whenThePinnedKeyIsInvalid_doesNotEncryptForSharing() async throws {
+    let confirmed: OrderedSet<ResourcePermission> = [
+      .user(id: .mock_1, permission: .read, permissionID: .none)
+    ]
+    let preparedForSharing: CriticalState<Bool> = .init(false)
+    patch(
+      \MetadataKeysService.validatePinnedKey,
+      with: always(.invalid(.unknown))
+    )
+    patch(
+      \ResourceSharePreparation.prepareResourceForSharing,
+      with: { (_: Resource.ID) async throws -> Void in
+        preparedForSharing.set(true)
+        throw MockIssue.error()  // stops the flow right after the metadata is encrypted for sharing
+      }
+    )
+
+    let sut: ResourceShareConfirmation = try self.testedInstance()
+
+    await verifyIf(
+      try await sut.applyToCreatedResource(.init(), .init(), confirmed, .empty),
+      throws: MetadataPinnedKeyValidationError.self
+    )
+    XCTAssertFalse(preparedForSharing.get(), "Metadata must not be encrypted with a key that failed validation.")
+  }
+
   func test_applyToCreatedResource_grantsConfirmedRecipients_withTheSecretEncryptedForThem() async throws {
     var snapshot: PermissionSnapshot = .empty
     snapshot.users[.mock_1] = PermissionSnapshotUser.mock(id: .mock_1)

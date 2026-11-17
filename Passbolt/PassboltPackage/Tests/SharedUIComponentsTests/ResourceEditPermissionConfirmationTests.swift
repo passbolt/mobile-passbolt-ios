@@ -645,6 +645,51 @@ extension ResourceEditPermissionConfirmationTests {
     XCTAssertEqual(self.invalidMetadataKeyReasons.get(), [.deleted])
     XCTAssertEqual(self.appliedResources.get(), .init())
   }
+
+  func test_confirmedCreate_offersTrustingTheMetadataKey_andCreatesOnlyOnce_whenTheShareStepFailsValidation()
+    async throws
+  {
+    self.patchCreateFlow()
+    let failedOnce: CriticalState<Bool> = .init(false)
+    patch(
+      \ResourceShareConfirmation.applyToCreatedResource,
+      with: {
+        @Sendable
+        (
+          _: Resource.ID,
+          _: ResourceFolder.ID,
+          _: OrderedSet<ResourcePermission>,
+          _: PermissionSnapshot
+        ) throws in
+        self.serverCalls.access { (calls: inout [String]) in calls.append("apply-to-created") }
+        guard failedOnce.get()
+        else {
+          failedOnce.set(true)
+          throw MetadataPinnedKeyValidationError.error(reason: .deleted, context: .context(.message("Mock")))
+        }
+      }
+    )
+
+    let confirmation: ResourceEditPermissionConfirmation = try self.tested()
+    _ = try await confirmation.presentCreateConfirmationIfNeeded(
+      onApplied: self.recordApplied,
+      onInvalidMetadataKey: self.recordInvalidMetadataKey
+    )
+
+    let failedOutcome: ConfirmPermissionsOutcome = await self.confirm(.mock_shared)
+    guard case .failed = failedOutcome
+    else { return XCTFail("An unusable metadata key must not report the share as applied") }
+    XCTAssertEqual(self.invalidMetadataKeyReasons.get(), [.deleted])
+
+    let retryOutcome: ConfirmPermissionsOutcome = await self.confirm(.mock_shared)
+    guard case .applied = retryOutcome
+    else { return XCTFail("The retried share should report the permissions as applied") }
+    XCTAssertEqual(
+      self.serverCalls.get(),
+      ["create-private", "apply-to-created", "apply-to-created"],
+      "The resource must be created once and shared again, never created twice"
+    )
+  }
 }
 
 // MARK: - Applying a confirmed edit

@@ -175,6 +175,16 @@ extension ResourceShareConfirmation {
       guard grants.isEmpty == false || operatorChanges
       else { return }
 
+      // Checked again - the key cache may have been replaced since the resource was created.
+      if case .invalid(let reason) = try await metadataKeysService.validatePinnedKey() {
+        throw
+          MetadataPinnedKeyValidationError
+          .error(
+            reason: reason,
+            context: .context(.message("Invalid pinned key"))
+          )
+      }
+
       // Migrate the freshly-created (personal-key) resource to a shared metadata key if required.
       try await resourceSharePreparation.prepareResourceForSharing(resourceID)
 
