@@ -66,9 +66,12 @@ extension ResourceController {
       return resource
     }
 
+    // already fetched secret is decrypted again on each request to require the current passphrase
+    let fetchedEncryptedSecret: CriticalState<ArmoredPGPMessage?> = .init(.none)
+
     @Sendable nonisolated func fetchSecretJSON(
       unstructured: Bool
-    ) async throws -> JSON {
+    ) async throws -> (secret: JSON, encrypted: ArmoredPGPMessage) {
       let encryptedSecret: ArmoredPGPMessage =
         try await ArmoredPGPMessage(
           rawValue: resourceSecretFetchNetworkOperation(
@@ -78,7 +81,17 @@ extension ResourceController {
           )
           .data
         )
+      let secret: JSON = try await decryptSecretJSON(
+        encryptedSecret,
+        unstructured: unstructured
+      )
+      return (secret: secret, encrypted: encryptedSecret)
+    }
 
+    @Sendable nonisolated func decryptSecretJSON(
+      _ encryptedSecret: ArmoredPGPMessage,
+      unstructured: Bool
+    ) async throws -> JSON {
       let decryptedSecret: String =
         try await sessionCryptography
         // Skipping public key for signature verification.
@@ -104,14 +117,31 @@ extension ResourceController {
     @Sendable nonisolated func fetchSecretIfNeeded(
       force: Bool
     ) async throws -> JSON {
+      if !force {
+        let resource: Resource = try await state.value
+        // secret is dropped from the state when resource is updated,
+        // fetched one might be outdated then
+        if resource.secretAvailable, let encryptedSecret: ArmoredPGPMessage = fetchedEncryptedSecret.get() {
+          // failure is not stored in the state, resource stays available
+          return try await decryptSecretJSON(
+            encryptedSecret,
+            unstructured: resource.hasUnstructuredSecret
+          )
+        }  // else fetch again
+      }  // else fetch
+
       await state.patch { (latest: Update<Resource>) async throws in
         var resource: Resource = try latest.value
-        guard force || !resource.secretAvailable
-        else { return .none }
-        resource.secret = try await fetchSecretJSON(unstructured: resource.hasUnstructuredSecret)
+        let fetched: (secret: JSON, encrypted: ArmoredPGPMessage) = try await fetchSecretJSON(
+          unstructured: resource.hasUnstructuredSecret
+        )
+        resource.secret = fetched.secret
         try resource.validate()  // validate resource with secret
+        fetchedEncryptedSecret.set(fetched.encrypted)
         return resource
       }
+      // cancelled patch is dropped silently, previous secret must not be returned then
+      try Task.checkCancellation()
       return try await state.value.secret
     }
 

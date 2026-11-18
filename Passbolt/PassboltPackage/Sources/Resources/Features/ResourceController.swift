@@ -28,6 +28,7 @@ import Features
 
 public struct ResourceController: Sendable {
 
+  /// Readers of the secret have to call `fetchSecretIfNeeded` first, it requires the current passphrase.
   public var state: AnyUpdatable<Resource>
   public var fetchSecretIfNeeded: @Sendable (Bool) async throws -> JSON
   public var loadUserPermissionsDetails: @Sendable () async throws -> Array<UserPermissionDetailsDSV>
@@ -79,6 +80,7 @@ extension ResourceController {
   }
 
   @Sendable public func firstTOTPSecret() async throws -> TOTPSecret? {
-    try await self.state.value.firstTOTPSecret
+    try await self.fetchSecretIfNeeded()
+    return try await self.state.value.firstTOTPSecret
   }
 }

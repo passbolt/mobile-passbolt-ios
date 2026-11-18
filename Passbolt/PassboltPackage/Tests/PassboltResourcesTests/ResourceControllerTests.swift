@@ -312,19 +312,163 @@ final class ResourceControllerTests: FeaturesTestCase {
 
   func test_fetchSecretIfNeeded_doesNotFetchSecretFromNetworkWhenAvailable() async throws {
     let resource: CriticalState<Resource> = .init(.mock_1)
-    resource.set(\.secret, ["password": "initial"])  // ensure any initial secret
+    resource.set(\.secret, nil)  // ensure no initial secret
     patch(
       \ResourceDetailsFetchDatabaseOperation.execute,
       with: always(resource.get())
     )
+    patch(
+      \ResourceSecretFetchNetworkOperation.execute,
+      with: { _ in
+        self.mockExecuted()
+        return .init(data: "encrypted_secret")
+      }
+    )
+    patch(
+      \SessionCryptography.decryptMessage,
+      with: always("{\"password\":\"decrypted\"}")
+    )
 
     let feature: ResourceController = try self.testedInstance()
 
+    _ = try await feature.fetchSecretIfNeeded(force: false)
     await XCTAssertValue(
-      equal: ["password": "initial"]
+      equal: ["password": "decrypted"]
     ) {
       try await feature.fetchSecretIfNeeded(force: false)
     }
+    XCTAssertEqual(self.mockExecutedCount, 1)
+  }
+
+  func test_fetchSecretIfNeeded_decryptsAvailableSecretAgain() async throws {
+    let resource: CriticalState<Resource> = .init(.mock_1)
+    resource.set(\.secret, nil)  // ensure no initial secret
+    patch(
+      \ResourceDetailsFetchDatabaseOperation.execute,
+      with: always(resource.get())
+    )
+    patch(
+      \ResourceSecretFetchNetworkOperation.execute,
+      with: always(.init(data: "encrypted_secret"))
+    )
+    patch(
+      \SessionCryptography.decryptMessage,
+      with: { _, _ in
+        self.mockExecuted()
+        return "{\"password\":\"decrypted\"}"
+      }
+    )
+
+    let feature: ResourceController = try self.testedInstance()
+
+    _ = try await feature.fetchSecretIfNeeded(force: false)
+    _ = try await feature.fetchSecretIfNeeded(force: false)
+    XCTAssertEqual(self.mockExecutedCount, 2)
+  }
+
+  func test_fetchSecretIfNeeded_throws_whenDecryptingAvailableSecretAgainFails() async throws {
+    let resource: CriticalState<Resource> = .init(.mock_1)
+    resource.set(\.secret, nil)  // ensure no initial secret
+    patch(
+      \ResourceDetailsFetchDatabaseOperation.execute,
+      with: always(resource.get())
+    )
+    patch(
+      \ResourceSecretFetchNetworkOperation.execute,
+      with: always(.init(data: "encrypted_secret"))
+    )
+    patch(
+      \SessionCryptography.decryptMessage,
+      with: { _, _ in
+        self.mockExecuted()
+        // passphrase expired after the first decryption and authorization was not completed
+        guard self.mockExecutedCount == 1
+        else { throw MockIssue.error() }
+        return "{\"password\":\"decrypted\"}"
+      }
+    )
+
+    let feature: ResourceController = try self.testedInstance()
+
+    _ = try await feature.fetchSecretIfNeeded(force: false)
+    await XCTAssertError(
+      matches: MockIssue.self
+    ) {
+      try await feature.fetchSecretIfNeeded(force: false)
+    }
+    // resource stays available after failure
+    await XCTAssertValue(
+      equal: true
+    ) {
+      try await feature.state.value.secretAvailable
+    }
+  }
+
+  func test_fetchSecretIfNeeded_fetchesSecretFromNetworkAgain_whenSessionDataUpdates() async throws {
+    let updatesSource: Variable<Timestamp> = .init(initial: 0)
+    patch(
+      \SessionData.lastUpdate,
+      with: updatesSource.asAnyUpdatable()
+    )
+    let resource: CriticalState<Resource> = .init(.mock_1)
+    resource.set(\.secret, nil)  // ensure no initial secret
+    patch(
+      \ResourceDetailsFetchDatabaseOperation.execute,
+      with: always(resource.get())
+    )
+    patch(
+      \ResourceSecretFetchNetworkOperation.execute,
+      with: { _ in
+        self.mockExecuted()
+        return .init(data: "encrypted_secret")
+      }
+    )
+    patch(
+      \SessionCryptography.decryptMessage,
+      with: always("{\"password\":\"decrypted\"}")
+    )
+
+    let feature: ResourceController = try self.testedInstance()
+
+    _ = try await feature.fetchSecretIfNeeded(force: false)
+    updatesSource.assign(1)
+    _ = try await feature.fetchSecretIfNeeded(force: false)
+    XCTAssertEqual(self.mockExecutedCount, 2)
+  }
+
+  func test_fetchSecretIfNeeded_decryptsLatestFetchedSecret_afterForcedFetch() async throws {
+    let resource: CriticalState<Resource> = .init(.mock_1)
+    resource.set(\.secret, nil)  // ensure no initial secret
+    patch(
+      \ResourceDetailsFetchDatabaseOperation.execute,
+      with: always(resource.get())
+    )
+    let fetchCount: CriticalState<Int> = .init(0)
+    patch(
+      \ResourceSecretFetchNetworkOperation.execute,
+      with: { _ in
+        let count: Int = fetchCount.access { (count: inout Int) -> Int in
+          count += 1
+          return count
+        }
+        return .init(data: "encrypted_secret_\(count)")
+      }
+    )
+    let decrypted: CriticalState<Array<ArmoredPGPMessage>> = .init(.init())
+    patch(
+      \SessionCryptography.decryptMessage,
+      with: { (message: ArmoredPGPMessage, _: ArmoredPGPPublicKey?) async throws -> String in
+        decrypted.access { $0.append(message) }
+        return "{\"password\":\"decrypted\"}"
+      }
+    )
+
+    let feature: ResourceController = try self.testedInstance()
+
+    _ = try await feature.fetchSecretIfNeeded(force: false)
+    _ = try await feature.fetchSecretIfNeeded(force: true)
+    _ = try await feature.fetchSecretIfNeeded(force: false)
+    XCTAssertEqual(decrypted.get().last, "encrypted_secret_2")
   }
 
   func test_fetchSecretIfNeeded_fetchesSecretFromNetworkWhenAvailableButForced() async throws {
