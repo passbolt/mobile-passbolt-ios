@@ -574,6 +574,142 @@ final class ResourceUpdaterTests: FeaturesTestCase {
     XCTAssertEqual(stored.get(\.self).asSet(), [secretKeyInMetadataResource.id, validResource.id])
   }
 
+  // MARK: Incomplete metadata of v5 resources
+
+  func test_resourceUpdate_ignoresV5ResourceWithoutMetadata() async throws {
+    try await assertOnlyValidResourceIsStored(
+      next: mockResource(withType: .mock_v5_separate)
+    )
+  }
+
+  func test_resourceUpdate_ignoresV5ResourceWithoutMetadataMessage() async throws {
+    try await assertOnlyValidResourceIsStored(
+      next: mockResource(
+        withType: .mock_v5_separate,
+        metadataArmoredMessage: .none,
+        metadataKeyId: .init(),
+        metadataKeyType: .user
+      )
+    )
+  }
+
+  func test_resourceUpdate_ignoresV5ResourceWithoutMetadataKeyID() async throws {
+    try await assertOnlyValidResourceIsStored(
+      next: mockResource(
+        withType: .mock_v5_separate,
+        metadataArmoredMessage: "armored_message",
+        metadataKeyId: .none,
+        metadataKeyType: .shared
+      )
+    )
+  }
+
+  func test_resourceUpdate_ignoresV5ResourceWithoutMetadataKeyType() async throws {
+    try await assertOnlyValidResourceIsStored(
+      next: mockResource(
+        withType: .mock_v5_separate,
+        metadataArmoredMessage: "armored_message",
+        metadataKeyId: .init(),
+        metadataKeyType: .none
+      )
+    )
+  }
+
+  func test_resourceUpdate_doesNotReconcileStoredV5ResourceWithoutMetadata() async throws {
+    let referenceDate: Date = .now
+    let invalidResource: ResourceDTO = mockResource(
+      withType: .mock_v5_separate,
+      modified: referenceDate.addingTimeInterval(-60)
+    )
+    patch(
+      \ResourcesFetchModificationDateDatabaseOperation.execute,
+      with: always([.init(resourceId: invalidResource.id, modificationDate: referenceDate)])
+    )
+    try await assertOnlyValidResourceIsStored(next: invalidResource)
+  }
+
+  func test_updateResource_throwsForV5ResourceWithoutMetadata() async throws {
+    self.set(
+      SessionScope.self,
+      context: .init(
+        account: .mock_ada,
+        configuration: .mock_1.with(metadataEnabled: true)
+      )
+    )
+    patch(
+      \ResourceTypesFetchDatabaseOperation.execute,
+      with: always([.mock_v5_separate])
+    )
+    patch(
+      \ResourcesStoreDatabaseOperation.execute,
+      with: { _ in
+        XCTFail("v5 resource without metadata should not be stored.")
+      }
+    )
+
+    let feature: ResourceUpdater = try self.testedInstance()
+    do {
+      try await feature.updateResource(mockResource(withType: .mock_v5_separate))
+      XCTFail("Expected updateResource to throw for v5 resource without metadata.")
+    }
+    catch {
+      XCTAssertTrue(error is ResourceUpdateFailed, "Unexpected error: \(error)")
+    }
+  }
+
+  /// Refreshes a page with a valid v4 resource and the given one,
+  /// verifies that only the v4 resource is stored.
+  private func assertOnlyValidResourceIsStored(
+    next resource: ResourceDTO,
+    file: StaticString = #filePath,
+    line: UInt = #line
+  ) async throws {
+    self.set(
+      SessionScope.self,
+      context: .init(
+        account: .mock_ada,
+        configuration: .mock_1.with(metadataEnabled: true)
+      )
+    )
+    let validResource: ResourceDTO = mockResource(id: .mock_2, withType: .mock_default)
+    patch(
+      \ResourceTypesFetchNetworkOperation.execute,
+      with: always([.mock_default, .mock_v5_separate])
+    )
+    patch(
+      \ResourcesFetchNetworkOperation.execute,
+      with: always([validResource, resource].asPaginatedResponse)
+    )
+    patch(
+      \MetadataKeysService.hasAccessToSharedKey,
+      with: always(true)
+    )
+    let storeExpectation: XCTestExpectation = .init(description: "Valid resource should be stored.")
+    patch(
+      \ResourcesStoreDatabaseOperation.execute,
+      with: { (input: ResourcesStoreDatabaseOperation.Input) async throws in
+        XCTAssertEqual(
+          input.changed.map(\.id),
+          [validResource.id],
+          "v5 resource with incomplete metadata must not fall back to cleartext fields.",
+          file: file,
+          line: line
+        )
+        XCTAssertTrue(
+          input.unchanged.isEmpty,
+          "v5 resource with incomplete metadata must not be kept.",
+          file: file,
+          line: line
+        )
+        storeExpectation.fulfill()
+      }
+    )
+
+    let feature: ResourceUpdater = try self.testedInstance()
+    try await feature.updateResources(.serial) { _ in }
+    await fulfillment(of: [storeExpectation], timeout: 1.0)
+  }
+
   // MARK: Utilizing `modified` field
 
   func test_resourceUpdate_whenIncomingResourceIsModified_shouldUpdateIt() async throws {
@@ -821,4 +957,14 @@ private func metadataDataMock(
     metadataJSON[keyPath: \.custom_fields] = .array(customFields)
   }  // else - no custom fields
   return try! JSONEncoder().encode(metadataJSON)
+}
+
+// swift-format-ignore: AlwaysUseLowerCamelCase
+extension ResourceType {
+
+  /// v5 type with an ID different from `mock_default`, both can be used together.
+  fileprivate static let mock_v5_separate: Self = .init(
+    id: .mock_2,
+    slug: .v5Default
+  )
 }

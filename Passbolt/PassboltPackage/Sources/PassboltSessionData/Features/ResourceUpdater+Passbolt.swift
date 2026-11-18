@@ -60,7 +60,39 @@ extension ResourceUpdater {
       resourcesStoreDatabaseOperation
     )
 
-    @Sendable nonisolated func process(resource: ResourceDTO) async -> ResourceDTO? {
+    // only v4 resources carry metadata in cleartext fields,
+    // any other type without complete encrypted metadata is invalid
+    @Sendable nonisolated func hasMetadataSource(
+      _ resource: ResourceDTO,
+      knownResourceTypes: Array<ResourceTypeDTO>
+    ) -> Bool {
+      if resource.metadataArmoredMessage != nil,
+        resource.metadataKeyId != nil,
+        resource.metadataKeyType != nil
+      {
+        return true
+      }
+      else if let resourceType: ResourceTypeDTO = knownResourceTypes.first(where: { $0.id == resource.typeID }),
+        resourceType.isV4ResourceType
+      {
+        return true
+      }
+      else {
+        InternalInconsistency
+          .error("Incomplete encrypted metadata")
+          .recording(resource.id, for: "resourceID")
+          .logged()
+        return false
+      }
+    }
+
+    @Sendable nonisolated func process(
+      resource: ResourceDTO,
+      knownResourceTypes: Array<ResourceTypeDTO>
+    ) async -> ResourceDTO? {
+      guard hasMetadataSource(resource, knownResourceTypes: knownResourceTypes)
+      else { return ResourceDTO?.none }
+
       do {
         if let armored = resource.metadataArmoredMessage,
           let keyId = resource.metadataKeyId,
@@ -96,8 +128,9 @@ extension ResourceUpdater {
     }
 
     @Sendable func process(resources: Array<ResourceDTO>, concurrency: Int) async throws {
+      let currentResourceTypes: Array<ResourceTypeDTO> = resourceTypes.get()
       let supportedResources: Array<ResourceDTO> = resources.filter { resource in
-        resourceTypes.get().contains { $0.id == resource.typeID }
+        currentResourceTypes.contains { $0.id == resource.typeID }
       }
 
       let modificationDates: Array<ResourceModificationDate> = try await resourcesModificationDatesDatabaseOperation(
@@ -113,6 +146,9 @@ extension ResourceUpdater {
         maximumConcurrentTasks: concurrency
       ) {
         resource -> ResourceProcessingOutcome? in
+        // checked before the reconcile shortcut, so a stored invalid resource is removed by the cleanup
+        guard hasMetadataSource(resource, knownResourceTypes: currentResourceTypes)
+        else { return nil }
         if resource.metadataKeyType == .shared,
           let keyId: MetadataKeyDTO.ID = resource.metadataKeyId,
           try await metadataKeysService.hasAccessToSharedKey(keyId) == false
@@ -124,7 +160,7 @@ extension ResourceUpdater {
         {
           return .unchanged(resource)
         }
-        guard let processed: ResourceDTO = await process(resource: resource)
+        guard let processed: ResourceDTO = await process(resource: resource, knownResourceTypes: currentResourceTypes)
         else { return nil }
         return .changed(processed)
       }
@@ -144,7 +180,7 @@ extension ResourceUpdater {
         decryptedResources
         .compactMap { (resource: ResourceDTO) -> ResourceDTO? in
           do {
-            return try resource.validate(resourceTypes: resourceTypes.get())
+            return try resource.validate(resourceTypes: currentResourceTypes)
           }
           catch {
             error.logged()
@@ -202,7 +238,7 @@ extension ResourceUpdater {
           .recording(values: ["resource_id": resource.id.rawValue, "reason": "shared_metadata_key_unavailable"])
       }
 
-      guard let processed: ResourceDTO = await process(resource: resource)
+      guard let processed: ResourceDTO = await process(resource: resource, knownResourceTypes: supportedResourceTypes)
       else {
         throw
           ResourceUpdateFailed
