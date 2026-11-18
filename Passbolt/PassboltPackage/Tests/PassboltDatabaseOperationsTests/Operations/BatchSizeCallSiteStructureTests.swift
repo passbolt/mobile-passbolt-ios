@@ -58,7 +58,7 @@ final internal class BatchSizeCallSiteStructureTests: DatabaseOperationsTestCase
     let connection: SQLiteConnection = makeRecordingConnection(self.recorder)
     patch(
       \SessionDatabase.connection,
-      with: { connection }
+      with: { _ in connection }
     )
   }
 

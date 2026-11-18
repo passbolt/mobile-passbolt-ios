@@ -66,7 +66,7 @@ final class SessionDatabaseTests: LoadableFeatureTestCase<SessionDatabase>, @unc
     )
 
     withTestedInstanceReturnsSome { (testedInstance: SessionDatabase) in
-      try await testedInstance.connection()
+      try await testedInstance.connection(Account.mock_ada.localID)
     }
   }
 
@@ -85,7 +85,7 @@ final class SessionDatabaseTests: LoadableFeatureTestCase<SessionDatabase>, @unc
     )
 
     withTestedInstanceThrows(DatabaseConnectionClosed.self) { (testedInstance: SessionDatabase) in
-      try await testedInstance.connection()
+      try await testedInstance.connection(Account.mock_ada.localID)
     }
   }
 
@@ -100,7 +100,7 @@ final class SessionDatabaseTests: LoadableFeatureTestCase<SessionDatabase>, @unc
     )
 
     withTestedInstanceThrows(DatabaseConnectionClosed.self) { (testedInstance: SessionDatabase) in
-      try await testedInstance.connection()
+      try await testedInstance.connection(Account.mock_ada.localID)
     }
   }
 
@@ -111,7 +111,7 @@ final class SessionDatabaseTests: LoadableFeatureTestCase<SessionDatabase>, @unc
     )
 
     withTestedInstanceThrows(DatabaseConnectionClosed.self) { (testedInstance: SessionDatabase) in
-      try await testedInstance.connection()
+      try await testedInstance.connection(Account.mock_ada.localID)
     }
   }
 
@@ -136,13 +136,13 @@ final class SessionDatabaseTests: LoadableFeatureTestCase<SessionDatabase>, @unc
 
     self.account = Account.mock_ada
     withTestedInstanceReturnsSome { (testedInstance: SessionDatabase) in
-      try await testedInstance.connection()
+      try await testedInstance.connection(Account.mock_ada.localID)
     }
 
     self.account = Optional<Account>.none
     sessionUpdates.update()
     withTestedInstanceThrows(DatabaseConnectionClosed.self) { (testedInstance: SessionDatabase) in
-      try await testedInstance.connection()
+      try await testedInstance.connection(Account.mock_ada.localID)
     }
   }
 
@@ -165,7 +165,7 @@ final class SessionDatabaseTests: LoadableFeatureTestCase<SessionDatabase>, @unc
     )
 
     withTestedInstanceThrows(DatabaseConnectionClosed.self) { (testedInstance: SessionDatabase) in
-      try await testedInstance.connection()
+      try await testedInstance.connection(Account.mock_ada.localID)
     }
   }
 
@@ -188,7 +188,7 @@ final class SessionDatabaseTests: LoadableFeatureTestCase<SessionDatabase>, @unc
     )
 
     withTestedInstanceThrows(DatabaseConnectionClosed.self) { (testedInstance: SessionDatabase) in
-      try await testedInstance.connection()
+      try await testedInstance.connection(Account.mock_ada.localID)
     }
   }
 
@@ -217,13 +217,13 @@ final class SessionDatabaseTests: LoadableFeatureTestCase<SessionDatabase>, @unc
 
     self.pendingAuthorization = SessionState.PendingAuthorization.mfa(for: .mock_ada, providers: [.totp])
     withTestedInstanceThrows(DatabaseConnectionClosed.self) { (testedInstance: SessionDatabase) in
-      try await testedInstance.connection()
+      try await testedInstance.connection(Account.mock_ada.localID)
     }
 
     self.pendingAuthorization = Optional<SessionState.PendingAuthorization>.none
     sessionUpdates.update()
     withTestedInstanceReturnsSome { (testedInstance: SessionDatabase) in
-      try await testedInstance.connection()
+      try await testedInstance.connection(Account.mock_ada.localID)
     }
   }
 
@@ -252,13 +252,67 @@ final class SessionDatabaseTests: LoadableFeatureTestCase<SessionDatabase>, @unc
 
     self.pendingAuthorization = Optional<SessionState.PendingAuthorization>.none
     withTestedInstanceReturnsSome { (testedInstance: SessionDatabase) in
-      try await testedInstance.connection()
+      try await testedInstance.connection(Account.mock_ada.localID)
     }
 
     self.pendingAuthorization = SessionState.PendingAuthorization.mfa(for: .mock_ada, providers: [.totp])
     sessionUpdates.update()
     withTestedInstanceThrows(DatabaseConnectionClosed.self) { (testedInstance: SessionDatabase) in
-      try await testedInstance.connection()
+      try await testedInstance.connection(Account.mock_ada.localID)
+    }
+  }
+
+  func test_connection_throws_whenSessionBelongsToDifferentAccount() {
+    patch(
+      \SessionState.account,
+      with: always(.mock_frances)
+    )
+    patch(
+      \SessionStateEnsurance.passphrase,
+      with: always("passphrase")
+    )
+    patch(
+      \DatabaseAccess.openConnection,
+      with: always(.placeholder)
+    )
+
+    withTestedInstanceThrows(DatabaseConnectionClosed.self) { (testedInstance: SessionDatabase) in
+      try await testedInstance.connection(Account.mock_ada.localID)
+    }
+  }
+
+  func test_connection_throws_forPreviousAccount_afterSessionSwitch() {
+    let sessionUpdates: Updates = .init()
+    patch(
+      \Session.updates,
+      with: sessionUpdates.asAnyUpdatable()
+    )
+    patch(
+      \SessionState.account,
+      with: always(self.account)
+    )
+    patch(
+      \SessionStateEnsurance.passphrase,
+      with: always("passphrase")
+    )
+    patch(
+      \DatabaseAccess.openConnection,
+      with: always(.placeholder)
+    )
+
+    self.account = Account.mock_ada
+    withTestedInstanceReturnsSome { (testedInstance: SessionDatabase) in
+      try await testedInstance.connection(Account.mock_ada.localID)
+    }
+
+    // operation started for the previous account must not reach the database of the new one
+    self.account = Account.mock_frances
+    sessionUpdates.update()
+    withTestedInstanceThrows(DatabaseConnectionClosed.self) { (testedInstance: SessionDatabase) in
+      try await testedInstance.connection(Account.mock_ada.localID)
+    }
+    withTestedInstanceReturnsSome { (testedInstance: SessionDatabase) in
+      try await testedInstance.connection(Account.mock_frances.localID)
     }
   }
 }

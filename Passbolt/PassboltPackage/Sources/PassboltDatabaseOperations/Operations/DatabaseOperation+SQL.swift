@@ -22,6 +22,7 @@
 //
 
 import DatabaseOperations
+import FeatureScopes
 import Session
 
 // MARK: - Generic implementation
@@ -38,13 +39,16 @@ extension FeatureLoader {
       load: { (features: Features) -> DatabaseOperation<Description> in
 
         let sessionDatabase: SessionDatabase = try features.instance()
+        let sessionAccountID: Account.LocalID = try features.sessionAccount().localID
 
         @Sendable nonisolated func executeAsync(
           _ input: Description.Input
         ) async throws -> Description.Output {
+          // session may switch accounts meanwhile,
+          // use only the database of this operation's session account
           try await execute(
             input,
-            sessionDatabase.connection()
+            sessionDatabase.connection(sessionAccountID)
           )
         }
 
@@ -65,12 +69,14 @@ extension FeatureLoader {
       load: { (features: Features) -> DatabaseOperation<Description> in
 
         let sessionDatabase: SessionDatabase = try features.instance()
+        let sessionAccountID: Account.LocalID = try features.sessionAccount().localID
 
         @Sendable nonisolated func executeAsync(
           _ input: Description.Input
         ) async throws -> Description.Output {
+          // see `databaseOperation(of:execute:)`
           try await sessionDatabase
-            .connection()
+            .connection(sessionAccountID)
             .withTransaction { connection in
               try execute(
                 input,

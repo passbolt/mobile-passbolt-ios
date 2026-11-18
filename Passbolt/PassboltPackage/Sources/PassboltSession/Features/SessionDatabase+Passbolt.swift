@@ -28,6 +28,13 @@ import Session
 
 // MARK: - Implementation
 
+/// Database connection together with the account it was opened for.
+private struct AccountDatabaseConnection: Sendable {
+
+  fileprivate let accountID: Account.LocalID
+  fileprivate let connection: SQLiteConnection
+}
+
 extension SessionDatabase {
 
   @MainActor fileprivate static func load(
@@ -64,7 +71,7 @@ extension SessionDatabase {
       }
     }
 
-    @SessionActor @Sendable func openDatabaseConnectionIfAble() async -> SQLiteConnection? {
+    @SessionActor @Sendable func openDatabaseConnectionIfAble() async -> AccountDatabaseConnection? {
       guard let account: Account = sessionState.account()
       else { return .none }
 
@@ -85,9 +92,13 @@ extension SessionDatabase {
         let passphrase: Passphrase = try await sessionStateEnsurance.passphrase(account)
         let key: DatabaseKey = try legacyDatabaseKey(from: passphrase)
 
-        return
+        let connection: SQLiteConnection =
           try databaseAccess
           .openConnection(account.localID, key)
+        return .init(
+          accountID: account.localID,
+          connection: connection
+        )
       }
       catch {
         error.logged()
@@ -95,15 +106,21 @@ extension SessionDatabase {
       }
     }
 
-    let databaseConnection: ComputedVariable<SQLiteConnection?> = .init(
+    let databaseConnection: ComputedVariable<AccountDatabaseConnection?> = .init(
       transformed: session.updates
     ) { _ in
       await openDatabaseConnectionIfAble()
     }
 
-    @Sendable nonisolated func currentConnection() async throws -> SQLiteConnection {
-      if let connection: SQLiteConnection = try await databaseConnection.value {
-        return connection
+    @Sendable nonisolated func currentConnection(
+      _ accountID: Account.LocalID
+    ) async throws -> SQLiteConnection {
+      // session might have been switched to a different account,
+      // never let it receive data of the previous one
+      if let current: AccountDatabaseConnection = try await databaseConnection.value,
+        current.accountID == accountID
+      {
+        return current.connection
       }
       else {
         throw

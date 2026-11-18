@@ -30,13 +30,14 @@ import Features
 /// to current SQLite connection.
 public struct SessionDatabase: Sendable {
   /// Access SQLiteConnection for the
-  /// current session database if any.
+  /// current session database of the given account.
   /// Waits for session authorization if needed.
-  /// Throws if there is no session or connection cannot be established.
-  public var connection: @Sendable () async throws -> SQLiteConnection
+  /// Throws if there is no session, the session belongs to a different account
+  /// or connection cannot be established.
+  public var connection: @Sendable (Account.LocalID) async throws -> SQLiteConnection
 
   public init(
-    connection: @escaping @Sendable () async throws -> SQLiteConnection
+    connection: @escaping @Sendable (Account.LocalID) async throws -> SQLiteConnection
   ) {
     self.connection = connection
   }
@@ -47,7 +48,7 @@ extension SessionDatabase: LoadableFeature {
   #if DEBUG
   public nonisolated static var placeholder: Self {
     Self(
-      connection: unimplemented0()
+      connection: unimplemented1()
     )
   }
   #endif

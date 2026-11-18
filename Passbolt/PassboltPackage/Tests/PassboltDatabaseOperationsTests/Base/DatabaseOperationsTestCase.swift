@@ -87,7 +87,7 @@ internal class DatabaseOperationsTestCase: FeaturesTestCase {
 
     patch(
       \SessionDatabase.connection,
-      with: { connection }
+      with: { _ in connection }
     )
   }
 

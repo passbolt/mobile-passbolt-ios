@@ -302,7 +302,7 @@ final class SessionDataRefreshIntegrationBenchmarkTests: XCTestCase {
       registry.use(
         .lazyLoaded(
           SessionDatabase.self,
-          load: { _ in SessionDatabase(connection: { connection }) }
+          load: { _ in SessionDatabase(connection: { _ in connection }) }
         )
       )
       registry.use(
