@@ -165,13 +165,10 @@ extension ResourcesListViewController.Callbacks {
         .performCatching(
           context: .init(
             editingContext: editingContext,
+            // filled with the submitted credential, the ID from the response is not used to fetch a secret
             success: { (resource: Resource) in
-              guard let resourceId: Resource.ID = resource.id
-              else {
-                return
-              }
               await consumingErrors {
-                try await selectResource(resourceId)
+                try await autofillContext.complete(with: resource, using: features)
               }
             }
           )
