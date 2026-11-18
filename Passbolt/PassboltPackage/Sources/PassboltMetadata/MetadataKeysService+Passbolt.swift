@@ -268,7 +268,9 @@ extension MetadataKeysService {
     }
 
     @Sendable func decryptSessionKeysBundle(encryptedMessage: ArmoredPGPMessage) async throws -> Array<SessionKeyData> {
-      let decryptedMessage: String = try await sessionCryptography.decryptMessage(encryptedMessage, nil)
+      // bundles are signed by the user, an unsigned or foreign signed bundle is rejected
+      let userPublicKey: ArmoredPGPPublicKey = try await currentUserPublicKey()
+      let decryptedMessage: String = try await sessionCryptography.decryptMessage(encryptedMessage, userPublicKey)
       return try jsonDecoder.decode(CachedSessionKeysMessage.self, from: Data(decryptedMessage.utf8))
         .validated()
         .sessionKeys

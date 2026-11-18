@@ -203,6 +203,10 @@ final class MetadataKeysServiceTests: LoadableFeatureTestCase<MetadataKeysServic
 
   func testIfSessionKeyExists_shouldBeUsedToDecryptMessage() async throws {
     patch(
+      \UsersPublicKeysFetchDatabaseOperation.execute,
+      with: always([.init(userID: .mock_ada, publicKey: "public key")])
+    )
+    patch(
       \MetadataKeysFetchNetworkOperation.execute,
       with: always([])
     )
@@ -239,6 +243,10 @@ final class MetadataKeysServiceTests: LoadableFeatureTestCase<MetadataKeysServic
   }
 
   func testInvalidSessionKey_shouldFallbackToStandardDecryptionMethods() async throws {
+    patch(
+      \UsersPublicKeysFetchDatabaseOperation.execute,
+      with: always([.init(userID: .mock_ada, publicKey: "public key")])
+    )
     let decryptedUsingUserKeyExpectation: XCTestExpectation = .init(
       description: "Message should be decrypted using user key."
     )
@@ -292,6 +300,10 @@ final class MetadataKeysServiceTests: LoadableFeatureTestCase<MetadataKeysServic
   }
 
   func testMissingKeys_shouldBeSavedAfterBeingDecrypted() async throws {
+    patch(
+      \UsersPublicKeysFetchDatabaseOperation.execute,
+      with: always([.init(userID: .mock_ada, publicKey: "public key")])
+    )
     let savedSessionKeysExpectation: XCTestExpectation = .init(
       description: "Session keys should be saved."
     )
@@ -546,6 +558,171 @@ final class MetadataKeysServiceTests: LoadableFeatureTestCase<MetadataKeysServic
     let testedInstance: MetadataKeysService = try self.testedInstance()
     try await testedInstance.sendSessionKeys()
     await fulfillment(of: [sendSessionKeysExpectation], timeout: 1.0)
+  }
+
+  // MARK: Session keys bundle signature
+
+  func testSessionKeysBundle_isVerifiedWithOwnPublicKey_whenFetched() async throws {
+    patch(
+      \MetadataKeysFetchNetworkOperation.execute,
+      with: always([])
+    )
+    patch(
+      \MetadataSessionKeysFetchNetworkOperation.execute,
+      with: always([.mock_1])
+    )
+    patch(
+      \UsersPublicKeysFetchDatabaseOperation.execute,
+      with: always([.init(userID: .mock_ada, publicKey: "own public key")])
+    )
+    let verificationKeys: CriticalState<Array<ArmoredPGPPublicKey?>> = .init(.init())
+    patch(
+      \SessionCryptography.decryptMessage,
+      with: { (input: ArmoredPGPMessage, publicKey: ArmoredPGPPublicKey?) async throws -> String in
+        verificationKeys.access { $0.append(publicKey) }
+        return input.rawValue
+      }
+    )
+
+    let testedInstance: MetadataKeysService = try self.testedInstance()
+    try await testedInstance.initialize()
+
+    XCTAssertEqual(verificationKeys.get(), ["own public key"])
+  }
+
+  func testSessionKeysBundle_isNotUsed_whenSignatureVerificationFails() async throws {
+    patch(
+      \MetadataKeysFetchNetworkOperation.execute,
+      with: always([])
+    )
+    patch(
+      \MetadataSessionKeysFetchNetworkOperation.execute,
+      with: always([.mock_1])
+    )
+    patch(
+      \UsersPublicKeysFetchDatabaseOperation.execute,
+      with: always([.init(userID: .mock_ada, publicKey: "own public key")])
+    )
+    // decrypts, but the signature does not verify against the given key
+    patch(
+      \SessionCryptography.decryptMessage,
+      with: { (input: ArmoredPGPMessage, publicKey: ArmoredPGPPublicKey?) async throws -> String in
+        guard publicKey == .none
+        else { throw MockIssue.error() }
+        return input.rawValue
+      }
+    )
+    let usedSessionKey: CriticalState<Bool> = .init(false)
+    patch(
+      \PGP.decryptWithSessionKey,
+      with: { (input: String, _: SessionKey) throws -> String? in
+        usedSessionKey.set(true)
+        return input
+      }
+    )
+
+    let testedInstance: MetadataKeysService = try self.testedInstance()
+    try await testedInstance.initialize()
+    _ = try await testedInstance.decrypt(
+      "message",
+      .resource(.mock_1),
+      .userKey
+    )
+
+    XCTAssertFalse(usedSessionKey.get())
+  }
+
+  func testSessionKeysUpdateResponse_isVerifiedWithOwnPublicKey() async throws {
+    patch(
+      \MetadataKeysFetchNetworkOperation.execute,
+      with: always([])
+    )
+    patch(
+      \UsersPublicKeysFetchDatabaseOperation.execute,
+      with: always([.init(userID: .mock_ada, publicKey: "own public key")])
+    )
+    patch(
+      \UsersPGPMessages.encryptMessageForUsers,
+      with: always([.mock_1])
+    )
+    patch(
+      \MetadataSessionKeysUpdateNetworkOperation.execute,
+      with: always(.mock_1)
+    )
+    let responseVerificationKeys: CriticalState<Array<ArmoredPGPPublicKey?>> = .init(.init())
+    patch(
+      \SessionCryptography.decryptMessage,
+      with: { (input: ArmoredPGPMessage, publicKey: ArmoredPGPPublicKey?) async throws -> String in
+        if input == EncryptedSessionKeysCache.mock_1.data {
+          responseVerificationKeys.access { $0.append(publicKey) }
+        }
+        return input.rawValue
+      }
+    )
+
+    let testedInstance: MetadataKeysService = try self.testedInstance()
+    try await testedInstance.initialize()
+    // force decryption, so that there are keys to send
+    _ = try await testedInstance.decrypt(
+      "message",
+      .resource(.mock_1),
+      .userKey
+    )
+    try await testedInstance.sendSessionKeys()
+
+    XCTAssertEqual(responseVerificationKeys.get(), ["own public key"])
+  }
+
+  func testSessionKeysUpdateResponse_isNotCached_andIsResent_whenSignatureVerificationFails() async throws {
+    patch(
+      \MetadataKeysFetchNetworkOperation.execute,
+      with: always([])
+    )
+    patch(
+      \UsersPublicKeysFetchDatabaseOperation.execute,
+      with: always([.init(userID: .mock_ada, publicKey: "own public key")])
+    )
+    patch(
+      \UsersPGPMessages.encryptMessageForUsers,
+      with: always([.mock_1])
+    )
+    let updateCalls: CriticalState<Int> = .init(0)
+    patch(
+      \MetadataSessionKeysUpdateNetworkOperation.execute,
+      with: { (_: EncryptedSessionKeysCache) async throws -> EncryptedSessionKeysCache in
+        updateCalls.access { $0 += 1 }
+        return .mock_1
+      }
+    )
+    patch(
+      \SessionCryptography.decryptMessage,
+      with: { (input: ArmoredPGPMessage, _: ArmoredPGPPublicKey?) async throws -> String in
+        guard input != EncryptedSessionKeysCache.mock_1.data
+        else { throw MockIssue.error() }
+        return input.rawValue
+      }
+    )
+
+    let testedInstance: MetadataKeysService = try self.testedInstance()
+    try await testedInstance.initialize()
+    // force decryption, so that there are keys to send
+    _ = try await testedInstance.decrypt(
+      "message",
+      .resource(.mock_1),
+      .userKey
+    )
+    for _ in 0 ..< 2 {
+      do {
+        try await testedInstance.sendSessionKeys()
+        XCTFail("Response with an unverified signature should not be accepted.")
+      }
+      catch {
+        XCTAssertTrue(error is MockIssue)
+      }
+    }
+    // local keys are kept as new, so they are sent again
+
+    XCTAssertEqual(updateCalls.get(), 2)
   }
 
   func testMetadataPinnedKeyValidation_whenThereIsNoKeyOnServer_andNoKeyInLocalStorage_shouldPass() async throws {
