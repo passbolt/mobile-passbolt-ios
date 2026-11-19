@@ -862,6 +862,69 @@ final class SessionNetworkAuthorizationTests: LoadableFeatureTestCase<SessionNet
     }
   }
 
+  func test_createSessionTokens_throwsSessionAccountRejected_whenSessionCreationRequestReturnsNotFound() {
+    self.prepareSessionCreation()
+    patch(
+      \SessionCreateNetworkOperation.execute,
+      with: alwaysThrow(HTTPNotFound.error)
+    )
+
+    withTestedInstanceThrows(
+      SessionAccountRejected.self
+    ) { (testedInstance: SessionNetworkAuthorization) in
+      try await testedInstance.createSessionTokens(
+        (
+          account: .mock_ada,
+          passphrase: "passphrase",
+          privateKey: "private_key"
+        ),
+        .none
+      )
+    }
+  }
+
+  func test_createSessionTokens_throwsNotFound_whenFetchingServerPGPKeyReturnsNotFound() {
+    self.prepareSessionCreation()
+    patch(
+      \ServerPGPPublicKeyFetchNetworkOperation.execute,
+      with: alwaysThrow(HTTPNotFound.error)
+    )
+
+    withTestedInstanceThrows(
+      HTTPNotFound.self
+    ) { (testedInstance: SessionNetworkAuthorization) in
+      try await testedInstance.createSessionTokens(
+        (
+          account: .mock_ada,
+          passphrase: "passphrase",
+          privateKey: "private_key"
+        ),
+        .none
+      )
+    }
+  }
+
+  func test_createSessionTokens_throwsNotFound_whenFetchingServerRSAKeyReturnsNotFound() {
+    self.prepareSessionCreation()
+    patch(
+      \ServerRSAPublicKeyFetchNetworkOperation.execute,
+      with: alwaysThrow(HTTPNotFound.error)
+    )
+
+    withTestedInstanceThrows(
+      HTTPNotFound.self
+    ) { (testedInstance: SessionNetworkAuthorization) in
+      try await testedInstance.createSessionTokens(
+        (
+          account: .mock_ada,
+          passphrase: "passphrase",
+          privateKey: "private_key"
+        ),
+        .none
+      )
+    }
+  }
+
   func test_refreshSessionTokens_throws_whenRefreshOperationFails() {
     patch(
       \SessionRefreshNetworkOperation.execute,
@@ -1162,5 +1225,64 @@ final class SessionNetworkAuthorizationTests: LoadableFeatureTestCase<SessionNet
         .none
       )
     }
+  }
+}
+
+extension HTTPNotFound {
+
+  static var error: Self {
+    .error(
+      request: .init(),
+      response: .init(
+        url: .test,
+        statusCode: 404,
+        headers: .init(),
+        body: .empty
+      )
+    )
+  }
+}
+
+extension SessionNetworkAuthorizationTests {
+
+  /// All requests up to the sign in succeed, the sign in returns a valid response.
+  fileprivate func prepareSessionCreation() {
+    patch(
+      \OSTime.timestamp,
+      with: always(0)
+    )
+    patch(
+      \ServerRSAPublicKeyFetchNetworkOperation.execute,
+      with: always(.init(keyData: "key"))
+    )
+    patch(
+      \ServerPGPPublicKeyFetchNetworkOperation.execute,
+      with: always(.init(serverTime: 0, keyData: "key"))
+    )
+    patch(
+      \PGP.extractFingerprint,
+      with: always(.success("fingerprint"))
+    )
+    patch(
+      \ServerFingerprintStorage.loadServerFingerprint,
+      with: always("other")
+    )
+    patch(
+      \PGP.verifyPublicKeyFingerprint,
+      with: always(.success(true))
+    )
+    patch(
+      \PGP.encryptAndSign,
+      with: always(.success("encrypted"))
+    )
+    patch(
+      \SessionCreateNetworkOperation.execute,
+      with: always(
+        .init(
+          mfaTokenIsValid: false,
+          challenge: "challenge"
+        )
+      )
+    )
   }
 }

@@ -436,11 +436,24 @@ extension SessionAuthorization {
           }
         }  // else / catch - continue
 
-        let (sessionTokens, requiredMFAProviders): (SessionTokens, Array<SessionMFAProvider>) =
-          try await createSessionTokens(
+        let sessionCreation: (tokens: SessionTokens, requiredMFAProviders: Array<SessionMFAProvider>)
+        do {
+          sessionCreation = try await createSessionTokens(
             authorizationData,
             mfaToken: mfaToken
           )
+        }
+        catch is SessionAccountRejected {
+          // sign in is rejected for deleted and disabled users,
+          // the account is revoked - local session must not outlive it
+          Diagnostics.logger.info("...account rejected by the server, closing session!")
+          sessionState.closedSession()
+          throw
+            SessionClosed
+            .error(account: authorizationData.account)
+        }
+        let sessionTokens: SessionTokens = sessionCreation.tokens
+        let requiredMFAProviders: Array<SessionMFAProvider> = sessionCreation.requiredMFAProviders
 
         await handleAuthorization(
           account: authorizationData.account,

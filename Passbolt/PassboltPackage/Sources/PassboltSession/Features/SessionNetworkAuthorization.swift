@@ -465,14 +465,21 @@ extension SessionNetworkAuthorization {
         challengeExpiration: challengeExpiration.rawValue
       )
 
-      let sessionCreationResult: SessionCreateNetworkOperationResult = try await sessionCreateNetworkOperation(
-        .init(
-          domain: authorizationData.account.domain,
-          userID: authorizationData.account.userID,
-          challenge: challenge,
-          mfaToken: mfaToken
+      let sessionCreationResult: SessionCreateNetworkOperationResult
+      do {
+        sessionCreationResult = try await sessionCreateNetworkOperation(
+          .init(
+            domain: authorizationData.account.domain,
+            userID: authorizationData.account.userID,
+            challenge: challenge,
+            mfaToken: mfaToken
+          )
         )
-      )
+      }
+      catch let error as HTTPNotFound {
+        // only sign in itself is rejected with 404 for deleted and disabled users.
+        throw SessionAccountRejected.error(underlyingError: error)
+      }
 
       let mfaTokenIsValid: Bool = sessionCreationResult.mfaTokenIsValid
 

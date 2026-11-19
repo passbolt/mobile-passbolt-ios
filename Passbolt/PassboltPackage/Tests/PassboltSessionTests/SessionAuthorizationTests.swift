@@ -886,6 +886,106 @@ final class SessionAuthorizationTests: LoadableFeatureTestCase<SessionAuthorizat
     }
   }
 
+  func test_refreshTokens_closesSession_whenSignInRejectsAccount() {
+    self.prepareRefreshFallingBackToSignIn(
+      signInError: SessionAccountRejected.error(underlyingError: HTTPNotFound.error)
+    )
+    patch(
+      \SessionState.closedSession,
+      with: always(self.executed())
+    )
+
+    withTestedInstanceExecuted { (testedInstance: SessionAuthorization) in
+      try? await testedInstance.refreshTokens(.mock_ada, "passphrase")
+    }
+  }
+
+  func test_refreshTokens_throwsSessionClosed_whenSignInRejectsAccount() {
+    self.prepareRefreshFallingBackToSignIn(
+      signInError: SessionAccountRejected.error(underlyingError: HTTPNotFound.error)
+    )
+    patch(
+      \SessionState.closedSession,
+      with: always(Void())
+    )
+
+    withTestedInstanceThrows(
+      SessionClosed.self
+    ) { (testedInstance: SessionAuthorization) in
+      try await testedInstance.refreshTokens(.mock_ada, "passphrase")
+    }
+  }
+
+  func test_refreshTokens_keepsSession_whenSignInFailsForOtherReason() {
+    self.prepareRefreshFallingBackToSignIn(
+      signInError: MockIssue.error()
+    )
+    patch(
+      \SessionState.closedSession,
+      with: always(self.executed())
+    )
+
+    withTestedInstanceNotExecuted { (testedInstance: SessionAuthorization) in
+      try? await testedInstance.refreshTokens(.mock_ada, "passphrase")
+    }
+  }
+
+  func test_refreshTokens_keepsSession_whenSignInFailsWithNotFoundFromOtherRequest() {
+    self.prepareRefreshFallingBackToSignIn(
+      signInError: HTTPNotFound.error
+    )
+    patch(
+      \SessionState.closedSession,
+      with: always(self.executed())
+    )
+
+    withTestedInstanceNotExecuted { (testedInstance: SessionAuthorization) in
+      try? await testedInstance.refreshTokens(.mock_ada, "passphrase")
+    }
+  }
+
+  private func prepareRefreshFallingBackToSignIn(
+    signInError: Error
+  ) {
+    patch(
+      \AccountPrivateKeyStorage.loadAccountPrivateKey,
+      with: always("private_key")
+    )
+    patch(
+      \PGP.verifyPassphrase,
+      with: always(.success(Void()))
+    )
+    patch(
+      \SessionState.account,
+      with: always(.mock_ada)
+    )
+    patch(
+      \SessionState.pendingAuthorization,
+      with: always(.none)
+    )
+    patch(
+      \SessionState.mfaToken,
+      with: always(.none)
+    )
+    patch(
+      \SessionState.refreshToken,
+      with: always("refresh_token")
+    )
+    patch(
+      \SessionNetworkAuthorization.refreshSessionTokens,
+      with: alwaysThrow(
+        HTTPRequestInvalid.error(
+          request: .init(),
+          response: .init(url: .test, statusCode: 400, headers: .init(), body: .empty)
+        )
+      )
+    )
+    patch(
+      \SessionNetworkAuthorization.createSessionTokens,
+      with: alwaysThrow(signInError)
+    )
+  }
+
   func test_authorize_biometrics_throws_whenCreatingSessionSucceedsWithMFARequired() {
     patch(
       \AccountPassphraseStorage.loadAccountPassphrase,
