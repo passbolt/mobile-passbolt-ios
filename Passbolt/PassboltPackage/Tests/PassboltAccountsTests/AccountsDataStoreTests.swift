@@ -731,20 +731,104 @@ final class AccountsListStorageTests: LoadableFeatureTestCase<AccountsListStorag
     )
   }
 
-  func test_verifyDataIntegrity_keepsAccountsData_whenLoadingMFATokensFails() async throws {
-    try verifyDataIntegrityKeepsAccountsData(whenLoadingMetaFailsFor: "accountMFAToken")
+  func test_verifyDataIntegrity_keepsAllData_whenLoadingAccountsFails() async throws {
+    try verifyDataIntegrityKeepsAllData(whenLoadingFailsFor: "account")
   }
 
-  func test_verifyDataIntegrity_keepsAccountsData_whenLoadingServerFingerprintsFails() async throws {
-    try verifyDataIntegrityKeepsAccountsData(whenLoadingMetaFailsFor: "serverFingerprint")
+  func test_verifyDataIntegrity_keepsAllData_whenLoadingAccountProfilesFails() async throws {
+    try verifyDataIntegrityKeepsAllData(whenLoadingFailsFor: "accountProfile")
   }
 
-  /// A failed read of one keychain item kind may only purge that kind - never the data accounts are built from.
-  private func verifyDataIntegrityKeepsAccountsData(
-    whenLoadingMetaFailsFor failingKey: OSKeychainQuery.Key
+  func test_verifyDataIntegrity_keepsAllData_whenLoadingPrivateKeysFails() async throws {
+    try verifyDataIntegrityKeepsAllData(whenLoadingFailsFor: "accountArmoredKey")
+  }
+
+  func test_verifyDataIntegrity_keepsAllData_whenLoadingMFATokensFails() async throws {
+    try verifyDataIntegrityKeepsAllData(whenLoadingFailsFor: "accountMFAToken")
+  }
+
+  func test_verifyDataIntegrity_keepsAllData_whenLoadingServerFingerprintsFails() async throws {
+    try verifyDataIntegrityKeepsAllData(whenLoadingFailsFor: "serverFingerprint")
+  }
+
+  func test_verifyDataIntegrity_removesOnlyOrphanedItem_whenOrphanedAccountCannotBeDecoded() async throws {
+    try verifyDataIntegrityRemovesOnlyOrphanedItem(whenUndecodableFor: "account")
+  }
+
+  func test_verifyDataIntegrity_removesOnlyOrphanedItem_whenOrphanedAccountProfileCannotBeDecoded() async throws {
+    try verifyDataIntegrityRemovesOnlyOrphanedItem(whenUndecodableFor: "accountProfile")
+  }
+
+  /// An undecodable item must not block the cleanup - the inventory is built from item tags only.
+  private func verifyDataIntegrityRemovesOnlyOrphanedItem(
+    whenUndecodableFor undecodableKey: OSKeychainQuery.Key
   ) throws {
     mockPreferencesStore["accountsList"] = [Account.mock_ada.localID.rawValue]
-    mockKeychainStore.set([
+    let validItems: Array<(data: Data, query: OSKeychainQuery)> = [
+      (
+        data: validAccountProfileKeychainData,
+        query: .init(
+          key: "accountProfile",
+          tag: .init(rawValue: Account.mock_ada.localID.rawValue),
+          requiresBiometrics: false
+        )
+      ),
+      (
+        data: validAccountKeychainData,
+        query: .init(
+          key: "account",
+          tag: .init(rawValue: Account.mock_ada.localID.rawValue),
+          requiresBiometrics: false
+        )
+      ),
+      (
+        data: validPrivateKeyKeychainData,
+        query: .init(
+          key: "accountArmoredKey",
+          tag: .init(rawValue: Account.mock_ada.localID.rawValue),
+          requiresBiometrics: false
+        )
+      ),
+    ]
+    mockKeychainStore.set(
+      validItems + [
+        (
+          data: Data([0x01]),
+          query: .init(
+            key: undecodableKey,
+            tag: .init(rawValue: Account.mock_frances.localID.rawValue),
+            requiresBiometrics: false
+          )
+        )
+      ]
+    )
+    let storage: AccountsListStorage = try testedInstance()
+
+    let result: Result<Void, Error> = .init(catching: {
+      try storage.verifyDataIntegrity()
+    })
+
+    XCTAssertSuccess(result)
+    XCTAssertEqual(
+      mockPreferencesStore["accountsList"] as? Array<String>,
+      [Account.mock_ada.localID.rawValue]
+    )
+    XCTAssertEqual(
+      mockKeychainStore.map(\.data),
+      validItems.map(\.data)
+    )
+  }
+
+  /// A failed keychain read gives an incomplete inventory - nothing may be deleted based on it.
+  private func verifyDataIntegrityKeepsAllData(
+    whenLoadingFailsFor failingKey: OSKeychainQuery.Key
+  ) throws {
+    patch(
+      \OSFiles.contentsOfDirectory,
+      with: always(["\(Account.mock_ada.localID).sqlite"])
+    )
+    mockPreferencesStore["accountsList"] = [Account.mock_ada.localID.rawValue]
+    let storedItems: Array<(data: Data, query: OSKeychainQuery)> = [
       (
         data: validAccountProfileKeychainData,
         query: .init(
@@ -772,12 +856,33 @@ final class AccountsListStorageTests: LoadableFeatureTestCase<AccountsListStorag
       (
         data: Data([0x01]),
         query: .init(
-          key: failingKey,
+          key: "accountMFAToken",
           tag: .init(rawValue: Account.mock_ada.localID.rawValue),
           requiresBiometrics: false
         )
       ),
-    ])
+      (
+        data: validServerFingerprint,
+        query: .init(
+          key: "serverFingerprint",
+          tag: .init(rawValue: Account.mock_ada.localID.rawValue),
+          requiresBiometrics: false
+        )
+      ),
+    ]
+    mockKeychainStore.set(storedItems)
+    patch(
+      \OSKeychain.load,
+      with: { [unowned self] query in
+        guard query.key != failingKey
+        else { return .failure(MockIssue.error()) }
+        return .success(
+          self.mockKeychainStore
+            .filter { $0.query.key == query.key && ($0.query.tag == query.tag || query.tag == nil) }
+            .map(\.data)
+        )
+      }
+    )
     patch(
       \OSKeychain.loadMeta,
       with: { [unowned self] query in
@@ -799,7 +904,11 @@ final class AccountsListStorageTests: LoadableFeatureTestCase<AccountsListStorag
     )
     XCTAssertEqual(
       mockKeychainStore.map(\.data),
-      [validAccountProfileKeychainData, validAccountKeychainData, validPrivateKeyKeychainData]
+      storedItems.map(\.data)
+    )
+    XCTAssertEqual(
+      deletedDatabases.get(),
+      []
     )
   }
 

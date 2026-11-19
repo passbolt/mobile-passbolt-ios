@@ -41,18 +41,15 @@ extension AccountsListStorage {
     let metadataKeyDataStore: MetadataKeyDataStore = try features.instance()
     let databaseAccess: DatabaseAccess = try features.instance()
 
-    @Sendable func forceDelete(matching query: OSKeychainQuery) {
-      Diagnostics.debug("Purging data for \(query.key)")
-      switch keychain.delete(matching: query) {
-      case .success:
-        break
-      case .failure(let error):
-        error
-          .asTheError()
-          .pushing(.message("Keychain data force delete failed"))
-          .recording(query, for: "query")
-          .asFatalError()
-      }
+    /// A failed read leaves the inventory incomplete - deleting anything based on it could wipe
+    /// valid accounts, so the verification is skipped and retried on the next launch.
+    @Sendable func skipVerification(
+      _ error: Error,
+      _ message: StaticString
+    ) {
+      error.logged(
+        info: .message(message)
+      )
     }
 
     /// Removes everything the account's database consists of - the file, the `-wal` / `-shm`
@@ -78,31 +75,29 @@ extension AccountsListStorage {
       Diagnostics.debug("Stored accounts list: \(storedAccountsList)")
 
       // storedAccounts - keychain accounts
+      // tags only - an undecodable item must not hide the others from the cleanup
       let storedAccounts: Array<Account.LocalID>
-      switch keychain.loadAll(Account.self, matching: .accountsQuery) {
+      switch keychain.loadMeta(matching: .accountsQuery) {
       case .success(let accounts):
-        storedAccounts = accounts.map(\.localID)
+        storedAccounts =
+          accounts
+          .compactMap(\.tag?.rawValue)
+          .map(Account.LocalID.init(rawValue:))
       case .failure(let error):
-        error.logged(
-          info: .message("Failed to load accounts data, recovering with empty list")
-        )
-        forceDelete(matching: .accountsQuery)
-        storedAccounts = .init()
+        return skipVerification(error, "Failed to load accounts data")
       }
       Diagnostics.debug("Stored accounts: \(storedAccounts)")
 
       // storedAccountProfiles - keychain accounts metadata
       let storedAccountsProfiles: Array<Account.LocalID>
-      switch keychain.loadAll(AccountProfile.self, matching: .accountsProfilesQuery) {
+      switch keychain.loadMeta(matching: .accountsProfilesQuery) {
       case .success(let accounts):
-        storedAccountsProfiles = accounts.map(\.accountID)
+        storedAccountsProfiles =
+          accounts
+          .compactMap(\.tag?.rawValue)
+          .map(Account.LocalID.init(rawValue:))
       case .failure(let error):
-        error
-          .logged(
-            info: .message("Failed to load account profiles data, recovering with empty list")
-          )
-        forceDelete(matching: .accountsProfilesQuery)
-        storedAccountsProfiles = .init()
+        return skipVerification(error, "Failed to load account profiles data")
       }
       Diagnostics.debug("Stored account profiles: \(storedAccountsProfiles)")
 
@@ -115,11 +110,7 @@ extension AccountsListStorage {
           .compactMap(\.tag?.rawValue)
           .map(Account.LocalID.init(rawValue:))
       case .failure(let error):
-        error.logged(
-          info: .message("Failed to load account mfa tokens data, recovering with empty list")
-        )
-        forceDelete(matching: .accountMFATokenQuery())
-        storedAccountMFATokens = .init()
+        return skipVerification(error, "Failed to load account mfa tokens data")
       }
       Diagnostics.debug("Stored account mfa tokens: \(storedAccountMFATokens)")
 
@@ -132,12 +123,7 @@ extension AccountsListStorage {
           .compactMap(\.tag?.rawValue)
           .map(Account.LocalID.init(rawValue:))
       case .failure(let error):
-        error
-          .logged(
-            info: .message("Failed to load account server fingerprint data, recovering with empty list")
-          )
-        forceDelete(matching: .serverFingerprintQuery())
-        storedServerFingerprints = .init()
+        return skipVerification(error, "Failed to load account server fingerprint data")
       }
       Diagnostics.debug("Stored server fingerprints: \(storedServerFingerprints)")
 
@@ -157,11 +143,7 @@ extension AccountsListStorage {
             Account.LocalID(rawValue: tag.rawValue)
           }
       case .failure(let error):
-        error.logged(
-          info: .message("Failed to load armored keys metadata, recovering with empty list")
-        )
-        forceDelete(matching: armoredKeysQuery)
-        storedAccountKeys = .init()
+        return skipVerification(error, "Failed to load armored keys metadata")
       }
       Diagnostics.debug("Stored account keys: \(storedAccountKeys)")
 

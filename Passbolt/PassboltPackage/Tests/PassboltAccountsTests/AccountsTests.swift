@@ -232,6 +232,40 @@ final class AccountsStoreTests: LoadableFeatureTestCase<Accounts>, @unchecked Se
     XCTAssertEqual(result.value, Account.mock_ada.localID)
   }
 
+  func test_removeAccount_closesSessionAgain_afterDeletingAccountData() async throws {
+    // a session for the account can be created again while the first close awaits the network
+    let calls: CriticalState<Array<String>> = .init(.init())
+    patch(
+      \Session.close,
+      with: { (account: Account?) in
+        calls.access { (calls: inout Array<String>) in
+          calls.append("close-\(account?.localID.rawValue ?? "none")")
+        }
+      }
+    )
+    patch(
+      \AccountsListStorage.deleteAccount,
+      with: { (accountID: Account.LocalID) in
+        calls.access { (calls: inout Array<String>) in
+          calls.append("delete-\(accountID.rawValue)")
+        }
+      }
+    )
+    patch(
+      \AccountsListStorage.loadAccounts,
+      with: always([.mock_frances])
+    )
+
+    let accounts: Accounts = try testedInstance()
+    try await accounts.removeAccount(Account.mock_ada)
+
+    let adaID: String = Account.mock_ada.localID.rawValue
+    XCTAssertEqual(
+      calls.get(\.self),
+      ["close-\(adaID)", "delete-\(adaID)", "close-\(adaID)"]
+    )
+  }
+
   func test_removeAccount_removesIdentities_whenRemovedAccountOwnsThem() async throws {
     let removed: UnsafeSendable<Bool> = .init(false)
     self.prepareIdentitiesRemoval(lastUsed: .mock_ada, owner: .mock_ada, remaining: [.mock_frances], removed: removed)

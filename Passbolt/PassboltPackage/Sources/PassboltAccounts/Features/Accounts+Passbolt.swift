@@ -145,6 +145,8 @@ extension Accounts {
       )
       await session.close(account)
       accountsListStorage.deleteAccount(account.localID)
+      // a session can be created again while the first close awaits the network
+      await session.close(account)
       if identitiesAccountID == .none  // owner unknown
         || identitiesAccountID == account.localID
         || accountsListStorage.loadAccounts().isEmpty
