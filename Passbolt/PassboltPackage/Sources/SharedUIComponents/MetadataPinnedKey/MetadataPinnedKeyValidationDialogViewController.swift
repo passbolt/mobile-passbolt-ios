@@ -128,7 +128,7 @@ public final class MetadataPinnedKeyValidationDialogViewController: ViewControll
 
   internal func trust() async throws {
     if context.reason == .deleted {
-      try await metadataKeyService.removePinnedKey()
+      try await metadataKeyService.acknowledgeDeletedKey()
     }
     else {
       try await metadataKeyService.trustCurrentKey()

@@ -2094,3 +2094,289 @@ extension MetadataKeysServiceTests {
     }
   }
 }
+
+// MARK: - Acknowledging a deleted key
+
+/// Whole seconds, so the date survives the pin's JSON round trip and compares equal.
+private let deletedKeyModified: Date = .init(timeIntervalSince1970: 1_700_000_000)
+
+// swift-format-ignore: AlwaysUseLowerCamelCase
+extension MetadataKeysServiceTests {
+
+  func testPinnedKeyValidation_afterAcknowledgingDeletedKey_newKeyRequiresApproval() async throws {
+    let serverKeys: CriticalState<Array<MetadataKeyDTO>> = .init(.init())
+    let pinnedKey: CriticalState<JSON?> = .init(
+      MetadataPinnedKeyMock(fingerPrint: "OLD_FINGERPRINT", modified: .now.addingTimeInterval(-3600)).data
+    )
+    let privateKeyUpdates: CriticalState<Int> = .init(0)
+    self.prepareStatefulPinnedKey(serverKeys: serverKeys, pinnedKey: pinnedKey, privateKeyUpdates: privateKeyUpdates)
+
+    let testedInstance: MetadataKeysService = try self.testedInstance()
+    try await testedInstance.initialize()
+    await assertInvalid(
+      try await testedInstance.validatePinnedKey(),
+      expectedFailure: .deleted,
+      "The pinned key is gone from the server."
+    )
+    try await testedInstance.acknowledgeDeletedKey()
+
+    serverKeys.set([.mock(fingerPrint: "fingerprint", modified: .now, modifiedBy: .mock_admin)])
+    try await testedInstance.initialize()
+
+    await assertInvalid(
+      try await testedInstance.validatePinnedKey(),
+      expectedFailure: .changed("mock 1", "fingerprint"),
+      "A new key after an acknowledged deletion has to be approved, not pinned silently."
+    )
+    XCTAssertEqual(privateKeyUpdates.get(), 0, "The new key must not be signed without approval.")
+  }
+
+  func testPinnedKeyValidation_afterAcknowledgingDeletedKey_withoutNewKey_shouldPass() async throws {
+    let serverKeys: CriticalState<Array<MetadataKeyDTO>> = .init(.init())
+    let pinnedKey: CriticalState<JSON?> = .init(
+      MetadataPinnedKeyMock(fingerPrint: "OLD_FINGERPRINT", modified: .now.addingTimeInterval(-3600)).data
+    )
+    let privateKeyUpdates: CriticalState<Int> = .init(0)
+    self.prepareStatefulPinnedKey(serverKeys: serverKeys, pinnedKey: pinnedKey, privateKeyUpdates: privateKeyUpdates)
+
+    let testedInstance: MetadataKeysService = try self.testedInstance()
+    try await testedInstance.initialize()
+    try await testedInstance.acknowledgeDeletedKey()
+
+    await assertValid(
+      try await testedInstance.validatePinnedKey(),
+      "An acknowledged deletion is not reported again."
+    )
+  }
+
+  func testPinnedKeyValidation_afterAcknowledgingDeletedKey_trustingNewKeyPinsIt() async throws {
+    let serverKeys: CriticalState<Array<MetadataKeyDTO>> = .init(.init())
+    let pinnedKey: CriticalState<JSON?> = .init(
+      MetadataPinnedKeyMock(fingerPrint: "OLD_FINGERPRINT", modified: .now.addingTimeInterval(-3600)).data
+    )
+    let privateKeyUpdates: CriticalState<Int> = .init(0)
+    self.prepareStatefulPinnedKey(serverKeys: serverKeys, pinnedKey: pinnedKey, privateKeyUpdates: privateKeyUpdates)
+
+    let testedInstance: MetadataKeysService = try self.testedInstance()
+    try await testedInstance.initialize()
+    try await testedInstance.acknowledgeDeletedKey()
+    serverKeys.set([.mock(fingerPrint: "fingerprint", modified: .now, modifiedBy: .mock_admin)])
+    try await testedInstance.initialize()
+    try await testedInstance.trustCurrentKey()
+
+    await assertValid(
+      try await testedInstance.validatePinnedKey(),
+      "The approved key is pinned."
+    )
+    XCTAssertEqual(privateKeyUpdates.get(), 1, "The approved key is signed.")
+
+    serverKeys.set(.init())
+    try await testedInstance.initialize()
+    await assertInvalid(
+      try await testedInstance.validatePinnedKey(),
+      expectedFailure: .deleted,
+      "Deleting the approved key is reported again."
+    )
+  }
+
+  func testPinnedKeyValidation_afterAcknowledgingDeletedKey_newKeySignedByCurrentUser_shouldPass() async throws {
+    let serverKeys: CriticalState<Array<MetadataKeyDTO>> = .init(.init())
+    let pinnedKey: CriticalState<JSON?> = .init(
+      MetadataPinnedKeyMock(fingerPrint: "OLD_FINGERPRINT", modified: .now.addingTimeInterval(-3600)).data
+    )
+    let privateKeyUpdates: CriticalState<Int> = .init(0)
+    self.prepareStatefulPinnedKey(serverKeys: serverKeys, pinnedKey: pinnedKey, privateKeyUpdates: privateKeyUpdates)
+    patch(
+      \SessionCryptography.decryptAndVerifyMessage,
+      with: { (input, _) async throws -> PGP.VerifiedMessage in
+        .init(
+          content: input.rawValue,
+          signature: .init(
+            signature: "signature",
+            createdAt: .now,
+            fingerprint: "CURRENT_USER_FINGERPRINT",
+            primaryFingerprint: "CURRENT_USER_FINGERPRINT",
+            keyID: "signature key id"
+          )
+        )
+      }
+    )
+
+    let testedInstance: MetadataKeysService = try self.testedInstance()
+    try await testedInstance.initialize()
+    try await testedInstance.acknowledgeDeletedKey()
+    serverKeys.set([.mock(fingerPrint: "fingerprint", modified: .now, modifiedBy: .mock_admin)])
+    try await testedInstance.initialize()
+
+    await assertValid(
+      try await testedInstance.validatePinnedKey(),
+      "A newer key already signed by the current user is accepted."
+    )
+    XCTAssertEqual(privateKeyUpdates.get(), 0, "A key signed by the current user is not signed again.")
+
+    serverKeys.set(.init())
+    try await testedInstance.initialize()
+    await assertInvalid(
+      try await testedInstance.validatePinnedKey(),
+      expectedFailure: .deleted,
+      "Deleting the accepted key is reported again."
+    )
+  }
+
+  func testPinnedKeyValidation_afterAcknowledgingDeletedKey_restoredKeyRequiresApproval() async throws {
+    let serverKeys: CriticalState<Array<MetadataKeyDTO>> = .init(.init())
+    let pinnedKey: CriticalState<JSON?> = .init(
+      MetadataPinnedKeyMock(fingerPrint: "fingerprint", modified: deletedKeyModified).data
+    )
+    let privateKeyUpdates: CriticalState<Int> = .init(0)
+    self.prepareStatefulPinnedKey(serverKeys: serverKeys, pinnedKey: pinnedKey, privateKeyUpdates: privateKeyUpdates)
+
+    let testedInstance: MetadataKeysService = try self.testedInstance()
+    try await testedInstance.initialize()
+    try await testedInstance.acknowledgeDeletedKey()
+
+    serverKeys.set([.mock(fingerPrint: "fingerprint", modified: deletedKeyModified, modifiedBy: .mock_admin)])
+    try await testedInstance.initialize()
+
+    await assertInvalid(
+      try await testedInstance.validatePinnedKey(),
+      expectedFailure: .changed("mock 1", "fingerprint"),
+      "A deleted key restored unchanged has to be approved again, not matched with the pin."
+    )
+    XCTAssertEqual(privateKeyUpdates.get(), 0, "The restored key must not be signed without approval.")
+  }
+
+  func testPinnedKeyValidation_afterAcknowledgingDeletedKey_restoredNewerKeySignedByCurrentUserRequiresApproval()
+    async throws
+  {
+    let serverKeys: CriticalState<Array<MetadataKeyDTO>> = .init(.init())
+    let pinnedKey: CriticalState<JSON?> = .init(
+      MetadataPinnedKeyMock(fingerPrint: "fingerprint", modified: deletedKeyModified).data
+    )
+    let privateKeyUpdates: CriticalState<Int> = .init(0)
+    self.prepareStatefulPinnedKey(serverKeys: serverKeys, pinnedKey: pinnedKey, privateKeyUpdates: privateKeyUpdates)
+    // the deleted key was approved before, so its private key carries the current user's signature
+    patch(
+      \SessionCryptography.decryptAndVerifyMessage,
+      with: { (input, _) async throws -> PGP.VerifiedMessage in
+        .init(
+          content: input.rawValue,
+          signature: .init(
+            signature: "signature",
+            createdAt: .now,
+            fingerprint: "CURRENT_USER_FINGERPRINT",
+            primaryFingerprint: "CURRENT_USER_FINGERPRINT",
+            keyID: "signature key id"
+          )
+        )
+      }
+    )
+
+    let testedInstance: MetadataKeysService = try self.testedInstance()
+    try await testedInstance.initialize()
+    try await testedInstance.acknowledgeDeletedKey()
+
+    serverKeys.set(
+      [
+        .mock(
+          fingerPrint: "fingerprint",
+          modified: deletedKeyModified.addingTimeInterval(60),
+          modifiedBy: .mock_admin
+        )
+      ]
+    )
+    try await testedInstance.initialize()
+
+    await assertInvalid(
+      try await testedInstance.validatePinnedKey(),
+      expectedFailure: .changed("mock 1", "fingerprint"),
+      "A deleted key restored with a newer date has to be approved again, even with the user's own signature."
+    )
+  }
+
+  func testPinnedKeyValidation_afterApprovingRestoredKey_shouldPass() async throws {
+    let serverKeys: CriticalState<Array<MetadataKeyDTO>> = .init(.init())
+    let pinnedKey: CriticalState<JSON?> = .init(
+      MetadataPinnedKeyMock(fingerPrint: "fingerprint", modified: deletedKeyModified).data
+    )
+    let privateKeyUpdates: CriticalState<Int> = .init(0)
+    self.prepareStatefulPinnedKey(serverKeys: serverKeys, pinnedKey: pinnedKey, privateKeyUpdates: privateKeyUpdates)
+
+    let testedInstance: MetadataKeysService = try self.testedInstance()
+    try await testedInstance.initialize()
+    try await testedInstance.acknowledgeDeletedKey()
+    serverKeys.set([.mock(fingerPrint: "fingerprint", modified: deletedKeyModified, modifiedBy: .mock_admin)])
+    try await testedInstance.initialize()
+    try await testedInstance.trustCurrentKey()
+
+    await assertValid(
+      try await testedInstance.validatePinnedKey(),
+      "The approved restored key is pinned again, the dialog is not shown a second time."
+    )
+  }
+
+  func testAcknowledgingDeletedKey_withoutPinnedKey_storesNothing() async throws {
+    let serverKeys: CriticalState<Array<MetadataKeyDTO>> = .init(.init())
+    let pinnedKey: CriticalState<JSON?> = .init(.none)
+    let privateKeyUpdates: CriticalState<Int> = .init(0)
+    self.prepareStatefulPinnedKey(serverKeys: serverKeys, pinnedKey: pinnedKey, privateKeyUpdates: privateKeyUpdates)
+
+    let testedInstance: MetadataKeysService = try self.testedInstance()
+    try await testedInstance.acknowledgeDeletedKey()
+
+    XCTAssertNil(pinnedKey.get(), "Without a pin there is nothing to acknowledge.")
+  }
+
+  /// Keeps server keys and the pin in state; counts private key updates (signing) instead of failing on them.
+  private func prepareStatefulPinnedKey(
+    serverKeys: CriticalState<Array<MetadataKeyDTO>>,
+    pinnedKey: CriticalState<JSON?>,
+    privateKeyUpdates: CriticalState<Int>
+  ) {
+    patch(
+      \MetadataKeysFetchNetworkOperation.execute,
+      with: { _ async throws -> Array<MetadataKeyDTO> in
+        serverKeys.get()
+      }
+    )
+    patch(
+      \MetadataKeyDataStore.loadPinnedMetadataKey,
+      with: { _ throws -> JSON? in
+        pinnedKey.get()
+      }
+    )
+    patch(
+      \MetadataKeyDataStore.storePinnedMetadataKey,
+      with: { (json: JSON, _) throws -> Void in
+        pinnedKey.set(json)
+      }
+    )
+    patch(
+      \UserDetailsFetchDatabaseOperation.execute,
+      with: always(.mock_1)
+    )
+    patch(
+      \UsersPublicKeysFetchDatabaseOperation.execute,
+      with: always([.init(userID: .mock_ada, publicKey: "public key")])
+    )
+    patch(
+      \PGP.extractFingerprint,
+      with: { (key: ArmoredPGPPublicKey) -> Result<Fingerprint, Error> in
+        key == "public key"
+          ? .success("CURRENT_USER_FINGERPRINT")
+          : .success("fingerprint")
+      }
+    )
+    patch(
+      \SessionCryptography.encryptAndSignMessage,
+      with: always(.init(rawValue: "signed message"))
+    )
+    patch(
+      \MetadataUpdatePrivateKeyNetworkOperation.execute,
+      with: { _ async throws -> MetadataUpdatePrivateKeyNetworkOperationDescription.Output in
+        privateKeyUpdates.access { (count: inout Int) in count += 1 }
+        return .init(userId: .mock_1, data: "", createdBy: nil, modifiedBy: nil)
+      }
+    )
+  }
+}

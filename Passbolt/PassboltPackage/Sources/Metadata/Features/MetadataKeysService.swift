@@ -35,7 +35,7 @@ public struct MetadataKeysService: Sendable {
   public var sendSessionKeys: @Sendable () async throws -> Void
   public var validatePinnedKey: @Sendable () async throws -> KeyValidationResult
   public var trustCurrentKey: @Sendable () async throws -> Void
-  public var removePinnedKey: @Sendable () async throws -> Void
+  public var acknowledgeDeletedKey: @Sendable () async throws -> Void
   public var cleanupDecryptionCache: @Sendable () async throws -> Void
   public var hasAccessToSharedKey: @Sendable (MetadataKeyDTO.ID) async throws -> Bool
   public var ensureCanEncrypt: @Sendable (Resource, Bool) async throws -> Void
@@ -49,7 +49,7 @@ public struct MetadataKeysService: Sendable {
     sendSessionKeys: @escaping @Sendable () async throws -> Void,
     validatePinnedKey: @escaping @Sendable () async throws -> KeyValidationResult,
     trustCurrentKey: @escaping @Sendable () async throws -> Void,
-    removePinnedKey: @escaping @Sendable () async throws -> Void,
+    acknowledgeDeletedKey: @escaping @Sendable () async throws -> Void,
     cleanupDecryptionCache: @escaping @Sendable () async throws -> Void,
     hasAccessToSharedKey: @escaping @Sendable (MetadataKeyDTO.ID) async throws -> Bool,
     ensureCanEncrypt: @escaping @Sendable (Resource, Bool) async throws -> Void
@@ -62,7 +62,7 @@ public struct MetadataKeysService: Sendable {
     self.sendSessionKeys = sendSessionKeys
     self.validatePinnedKey = validatePinnedKey
     self.trustCurrentKey = trustCurrentKey
-    self.removePinnedKey = removePinnedKey
+    self.acknowledgeDeletedKey = acknowledgeDeletedKey
     self.cleanupDecryptionCache = cleanupDecryptionCache
     self.hasAccessToSharedKey = hasAccessToSharedKey
     self.ensureCanEncrypt = ensureCanEncrypt
@@ -95,7 +95,7 @@ extension MetadataKeysService: LoadableFeature {
       sendSessionKeys: unimplemented0(),
       validatePinnedKey: unimplemented0(),
       trustCurrentKey: unimplemented0(),
-      removePinnedKey: unimplemented0(),
+      acknowledgeDeletedKey: unimplemented0(),
       cleanupDecryptionCache: unimplemented0(),
       hasAccessToSharedKey: unimplemented1(),
       ensureCanEncrypt: unimplemented2()

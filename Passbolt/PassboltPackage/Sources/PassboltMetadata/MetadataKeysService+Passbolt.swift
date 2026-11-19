@@ -369,9 +369,8 @@ extension MetadataKeysService {
       guard let metadataKey: CachedKeys = activeMetadataKey() else {
         Diagnostics.logger.debug("No metadata key available.")
 
-        if pinnedKey == nil {
-          return .valid
-        }
+        guard let pinnedKey: MetadataPinnedKey, pinnedKey.deletionAcknowledged == false
+        else { return .valid }
         Diagnostics.logger.debug("Pinned key is available in local storage.")
 
         return .invalid(.deleted)
@@ -402,6 +401,12 @@ extension MetadataKeysService {
         try await trustCurrentKey()
 
         return .valid
+      }
+
+      // Checked before the match and the signed-and-newer branches - both would accept it silently.
+      if pinnedKey.deletionAcknowledged, metadataKey.fingerprint == pinnedKey.fingerprint {
+        Diagnostics.logger.warning("Metadata key restored after its deletion was acknowledged - approval required.")
+        return try await invalidResultBuilder()
       }
 
       if metadataKey.fingerprint == pinnedKey.fingerprint,
@@ -561,8 +566,15 @@ extension MetadataKeysService {
       try await initialize()
     }
 
-    @Sendable func removePinnedKey() async throws {
-      try metadataKeyDataStore.deletePinnedMetadataKey(context.account.localID)
+    @Sendable func acknowledgeDeletedKey() async throws {
+      let accountId: Account.LocalID = context.account.localID
+      guard
+        var pinnedKey: MetadataPinnedKey = try metadataKeyDataStore.loadPinnedMetadataKey(accountId)
+          .flatMap(MetadataPinnedKey.init)
+      else { return }
+      // Kept so the next key is compared against it.
+      pinnedKey.deletionAcknowledged = true
+      try metadataKeyDataStore.storePinnedMetadataKey(pinnedKey.json, accountId)
     }
 
     @Sendable nonisolated func configuredDecryptor(
@@ -719,7 +731,7 @@ extension MetadataKeysService {
       sendSessionKeys: sendSessionKeys,
       validatePinnedKey: validatePinnedKey,
       trustCurrentKey: trustCurrentKey,
-      removePinnedKey: removePinnedKey,
+      acknowledgeDeletedKey: acknowledgeDeletedKey,
       cleanupDecryptionCache: cleanupDecryptionCache,
       hasAccessToSharedKey: hasAccessToSharedKey,
       ensureCanEncrypt: ensureCanEncrypt(resource:forSharing:)
@@ -1024,6 +1036,7 @@ private struct MetadataPinnedKey {
 
   let fingerprint: Fingerprint
   let modified: Date
+  var deletionAcknowledged: Bool
 
   init?(data: JSON) {
     guard
@@ -1035,17 +1048,22 @@ private struct MetadataPinnedKey {
 
     self.fingerprint = .init(rawValue: fingerprintValue)
     self.modified = Date(timeIntervalSince1970: modifiedValue)
+    self.deletionAcknowledged = data[keyPath: \.deletionAcknowledged].boolValue ?? false
   }
 
   init(fingerprint: Fingerprint, modified: Date) {
     self.fingerprint = fingerprint
     self.modified = modified
+    self.deletionAcknowledged = false
   }
 
   var json: JSON {
     var json: JSON = .object([:])
     json[keyPath: \.fingerprint] = .string(fingerprint.rawValue)
     json[keyPath: \.modified] = .float(modified.timeIntervalSince1970)
+    if deletionAcknowledged {
+      json[keyPath: \.deletionAcknowledged] = .bool(true)
+    }
     return json
   }
 }
