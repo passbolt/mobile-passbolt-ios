@@ -493,8 +493,7 @@ extension Resource {
     let customFields: Array<ResourceCustomFieldDTO> =
       self.meta
       .custom_fields
-      .arrayValue?
-      .compactMap { .init(json: $0) } ?? .init()
+      .metadataCustomFieldDTOs ?? .init()
     guard let field = customFields.first(where: { $0.id == id }) else { return nil }
     let path: WritableKeyPath<Resource, JSON> = \.secret.custom_fields
     let lookup: JSON.ArrayLookup = .init(keyPath: \.id, value: .string(field.id.rawValue.uuidString.lowercased()))
@@ -512,8 +511,8 @@ extension Resource {
   /// Combined custom fields from meta and secret part
   internal var combinedCustomFields: Array<ResourceCustomFieldDTO>? {
     guard
-      let metaFields: Array<ResourceCustomFieldDTO> = self.meta.custom_fields.customFieldDTOs,
-      let secretFields: Array<ResourceCustomFieldDTO> = self.secret.custom_fields.customFieldDTOs
+      let metaFields: Array<ResourceCustomFieldDTO> = self.meta.custom_fields.metadataCustomFieldDTOs,
+      let secretFields: Array<ResourceCustomFieldDTO> = self.secret.custom_fields.secretCustomFieldDTOs
     else {
       return nil
     }

@@ -28,7 +28,7 @@ import TestExtensions
 // swift-format-ignore: AlwaysUseLowerCamelCase, NeverForceUnwrap
 final class ResourceCustomFieldDTOTests: TestCase {
 
-  func test_creatingResourceCustomFieldDTO_fromJSON() throws {
+  func test_creatingResourceCustomFieldDTO_fromMetadataJSON() throws {
     let json = """
       {
         "id": "550e8400-e29b-41d4-a716-446655440000",
@@ -40,19 +40,18 @@ final class ResourceCustomFieldDTOTests: TestCase {
 
     let data = json.data(using: .utf8)!
     let jsonObject = try JSONDecoder.default.decode(JSON.self, from: data)
-    let customField = ResourceCustomFieldDTO(json: jsonObject)
+    let customField = ResourceCustomFieldDTO(metadataJSON: jsonObject)
 
     XCTAssertNotNil(customField)
     XCTAssertEqual(customField?.type, .text)
-    XCTAssertEqual(customField?.metadataKey, "test_key")
-    XCTAssertEqual(customField?.metadataValue, "test_value")
-    XCTAssertNil(customField?.secretKey)
-    XCTAssertNil(customField?.secretValue)
+    XCTAssertEqual(customField?.metadata?.key, "test_key")
+    XCTAssertEqual(customField?.metadata?.value, "test_value")
+    XCTAssertNil(customField?.secret)
     XCTAssertEqual(customField?.key, "test_key")
     XCTAssertEqual(customField?.value, "test_value")
   }
 
-  func test_creatingResourceCustomFieldDTO_fromJSONWithSecretFields() throws {
+  func test_creatingResourceCustomFieldDTO_fromSecretJSON() throws {
     let json = """
       {
         "id": "550e8400-e29b-41d4-a716-446655440000",
@@ -64,14 +63,13 @@ final class ResourceCustomFieldDTOTests: TestCase {
 
     let data = json.data(using: .utf8)!
     let jsonObject = try JSONDecoder.default.decode(JSON.self, from: data)
-    let customField = ResourceCustomFieldDTO(json: jsonObject)
+    let customField = ResourceCustomFieldDTO(secretJSON: jsonObject)
 
     XCTAssertNotNil(customField)
     XCTAssertEqual(customField?.type, .text)
-    XCTAssertEqual(customField?.secretKey, "secret_key")
-    XCTAssertEqual(customField?.secretValue, "secret_value")
-    XCTAssertNil(customField?.metadataKey)
-    XCTAssertNil(customField?.metadataValue)
+    XCTAssertEqual(customField?.secret?.key, "secret_key")
+    XCTAssertEqual(customField?.secret?.value, "secret_value")
+    XCTAssertNil(customField?.metadata)
     XCTAssertEqual(customField?.key, "secret_key")
     XCTAssertEqual(customField?.value, "secret_value")
   }
@@ -86,9 +84,43 @@ final class ResourceCustomFieldDTOTests: TestCase {
 
     let data = json.data(using: .utf8)!
     let jsonObject = try JSONDecoder.default.decode(JSON.self, from: data)
-    let customField = ResourceCustomFieldDTO(json: jsonObject)
+    let customField = ResourceCustomFieldDTO(metadataJSON: jsonObject)
 
     XCTAssertNil(customField)
+  }
+
+  func test_creatingResourceCustomFieldDTO_fromMetadataJSON_ignoresSecretProperties() throws {
+    let jsonObject: JSON = .object([
+      "id": .string("550e8400-e29b-41d4-a716-446655440000"),
+      "type": .string("text"),
+      "secret_key": .string("secret_key"),
+      "secret_value": .string("secret_value"),
+    ])
+
+    let customField: ResourceCustomFieldDTO? = ResourceCustomFieldDTO(metadataJSON: jsonObject)
+
+    XCTAssertNotNil(customField)
+    XCTAssertNil(customField?.secret)
+    XCTAssertEqual(customField?.metadata, .init(key: .none, value: .none))
+    XCTAssertNil(customField?.key)
+    XCTAssertNil(customField?.value)
+  }
+
+  func test_creatingResourceCustomFieldDTO_fromSecretJSON_ignoresMetadataProperties() throws {
+    let jsonObject: JSON = .object([
+      "id": .string("550e8400-e29b-41d4-a716-446655440000"),
+      "type": .string("text"),
+      "metadata_key": .string("metadata_key"),
+      "metadata_value": .string("metadata_value"),
+    ])
+
+    let customField: ResourceCustomFieldDTO? = ResourceCustomFieldDTO(secretJSON: jsonObject)
+
+    XCTAssertNotNil(customField)
+    XCTAssertNil(customField?.metadata)
+    XCTAssertEqual(customField?.secret, .init(key: .none, value: .none))
+    XCTAssertNil(customField?.key)
+    XCTAssertNil(customField?.value)
   }
 
   func test_validation_succeeds_withValidMetadataFields() throws {
@@ -141,6 +173,50 @@ final class ResourceCustomFieldDTOTests: TestCase {
     )
   }
 
+  func test_validateLimits_succeeds_whenNoKeyProvided() throws {
+    let customField: ResourceCustomFieldDTO = createCustomFieldDTO(metadataValue: "test_value")
+
+    XCTAssertNoThrow(try customField.validateLimits())
+  }
+
+  func test_validateLimits_fails_whenKeyTooLong() throws {
+    let customField: ResourceCustomFieldDTO = createCustomFieldDTO(metadataKey: String(repeating: "a", count: 256))
+
+    verifyIfTriggersValidationError(
+      try customField.validateLimits(),
+      validationRule: ResourceCustomFieldDTO.ValidationRule.keyTooLong
+    )
+  }
+
+  func test_validateLimits_fails_whenValueTooLong() throws {
+    let customField: ResourceCustomFieldDTO = createCustomFieldDTO(metadataValue: String(repeating: "a", count: 20_001))
+
+    verifyIfTriggersValidationError(
+      try customField.validateLimits(),
+      validationRule: ResourceCustomFieldDTO.ValidationRule.valueTooLong
+    )
+  }
+
+  func test_validateLimits_fails_whenSecretValueTooLong_andMetadataValueValid() throws {
+    let customField: ResourceCustomFieldDTO = createCustomFieldDTO(
+      metadataKey: "test_key",
+      metadataValue: "test_value",
+      secretValue: String(repeating: "a", count: 20_001)
+    )
+
+    verifyIfTriggersValidationError(
+      try customField.validateLimits(),
+      validationRule: ResourceCustomFieldDTO.ValidationRule.valueTooLong
+    )
+  }
+
+  func test_combined_fails_whenBothFieldsProvideMetadataPart() throws {
+    let field1: ResourceCustomFieldDTO = createCustomFieldDTO(metadataValue: "value1")
+    let field2: ResourceCustomFieldDTO = createCustomFieldDTO(id: field1.id, metadataKey: "key2")
+
+    XCTAssertNil(field1.combined(with: field2))
+  }
+
   func test_combined_succeeds_withCompatibleFields() throws {
     let metadataField = createCustomFieldDTO(metadataKey: "test_key", metadataValue: "test_value")
     let secretField = createCustomFieldDTO(id: metadataField.id, secretKey: "test_key", secretValue: "secret_value")
@@ -150,10 +226,10 @@ final class ResourceCustomFieldDTOTests: TestCase {
     XCTAssertNotNil(combined)
     XCTAssertEqual(combined?.id, metadataField.id)
     XCTAssertEqual(combined?.type, .text)
-    XCTAssertEqual(combined?.metadataKey, "test_key")
-    XCTAssertEqual(combined?.metadataValue, "test_value")
-    XCTAssertEqual(combined?.secretKey, "test_key")
-    XCTAssertEqual(combined?.secretValue, "secret_value")
+    XCTAssertEqual(combined?.metadata?.key, "test_key")
+    XCTAssertEqual(combined?.metadata?.value, "test_value")
+    XCTAssertEqual(combined?.secret?.key, "test_key")
+    XCTAssertEqual(combined?.secret?.value, "secret_value")
   }
 
   func test_combined_fails_withDifferentIDs() throws {
@@ -219,10 +295,10 @@ final class ResourceCustomFieldDTOTests: TestCase {
     XCTAssertEqual(combined.count, 1)
     let combinedField = combined.first!
     XCTAssertEqual(combinedField.id, id)
-    XCTAssertEqual(combinedField.metadataKey, "test_key")
-    XCTAssertEqual(combinedField.metadataValue, "test_value")
-    XCTAssertEqual(combinedField.secretKey, "test_key")
-    XCTAssertEqual(combinedField.secretValue, "secret_value")
+    XCTAssertEqual(combinedField.metadata?.key, "test_key")
+    XCTAssertEqual(combinedField.metadata?.value, "test_value")
+    XCTAssertEqual(combinedField.secret?.key, "test_key")
+    XCTAssertEqual(combinedField.secret?.value, "secret_value")
   }
 
   func test_arrayExtension_combined_withMixedArrays() throws {
@@ -242,13 +318,25 @@ final class ResourceCustomFieldDTOTests: TestCase {
     XCTAssertEqual(combined.count, 3)
 
     let combinedField1 = combined.first { $0.id == id1 }!
-    XCTAssertEqual(combinedField1.metadataKey, "key1")
-    XCTAssertEqual(combinedField1.metadataValue, "value1")
-    XCTAssertEqual(combinedField1.secretKey, "key1")
-    XCTAssertEqual(combinedField1.secretValue, "secret1")
+    XCTAssertEqual(combinedField1.metadata?.key, "key1")
+    XCTAssertEqual(combinedField1.metadata?.value, "value1")
+    XCTAssertEqual(combinedField1.secret?.key, "key1")
+    XCTAssertEqual(combinedField1.secret?.value, "secret1")
 
     XCTAssertTrue(combined.contains { $0.id == id2 })
     XCTAssertTrue(combined.contains { $0.id == field3.id })
+  }
+
+  func test_arrayExtension_combined_ignoresDuplicatedSecretPart() throws {
+    let id: ResourceCustomFieldDTO.ID = .init(rawValue: UUID())
+    let metadataField: ResourceCustomFieldDTO = createCustomFieldDTO(id: id, metadataValue: "value")
+    let secretValueField: ResourceCustomFieldDTO = createCustomFieldDTO(id: id, secretValue: "secret")
+    let secretKeyField: ResourceCustomFieldDTO = createCustomFieldDTO(id: id, secretKey: "key")
+
+    let combined: Array<ResourceCustomFieldDTO> = [metadataField].combined(with: [secretValueField, secretKeyField])
+
+    XCTAssertEqual(combined.count, 1)
+    XCTAssertEqual(combined.first?.secret, .init(key: .none, value: "secret"))
   }
 
   func test_arrayExtension_combined_withIncompatibleFields() throws {
@@ -263,9 +351,11 @@ final class ResourceCustomFieldDTOTests: TestCase {
 
     XCTAssertEqual(combined.count, 1)
     XCTAssertEqual(combined.first?.id, id)
-    XCTAssertEqual(combined.first?.metadataKey, "key1")
+    XCTAssertEqual(combined.first?.metadata?.key, "key1")
   }
 
+  /// Creates a field the way it is seen after combining the metadata and secret parts,
+  /// a part is present only when any of its properties is provided (metadata part by default).
   private func createCustomFieldDTO(
     id: ResourceCustomFieldDTO.ID? = nil,
     metadataKey: String? = nil,
@@ -273,27 +363,41 @@ final class ResourceCustomFieldDTOTests: TestCase {
     secretKey: String? = nil,
     secretValue: String? = nil
   ) -> ResourceCustomFieldDTO {
-    let fieldId = id ?? .init(rawValue: UUID())
-    var jsonDict: [String: JSON] = [
+    let fieldId: ResourceCustomFieldDTO.ID = id ?? .init(rawValue: UUID())
+    let base: Dictionary<String, JSON> = [
       "id": JSON.string(fieldId.rawValue.uuidString),
       "type": "text",
     ]
+    var metadataJSON: Dictionary<String, JSON> = base
+    var secretJSON: Dictionary<String, JSON> = base
 
-    if let metadataKey = metadataKey {
-      jsonDict["metadata_key"] = JSON.string(metadataKey)
-    }
-    if let metadataValue = metadataValue {
-      jsonDict["metadata_value"] = JSON.string(metadataValue)
-    }
-    if let secretKey = secretKey {
-      jsonDict["secret_key"] = JSON.string(secretKey)
-    }
-    if let secretValue = secretValue {
-      jsonDict["secret_value"] = JSON.string(secretValue)
-    }
+    if let metadataKey: String {
+      metadataJSON["metadata_key"] = JSON.string(metadataKey)
+    }  // else - no metadata key
+    if let metadataValue: String {
+      metadataJSON["metadata_value"] = JSON.string(metadataValue)
+    }  // else - no metadata value
+    if let secretKey: String {
+      secretJSON["secret_key"] = JSON.string(secretKey)
+    }  // else - no secret key
+    if let secretValue: String {
+      secretJSON["secret_value"] = JSON.string(secretValue)
+    }  // else - no secret value
 
-    let json = JSON.object(jsonDict)
+    let hasMetadataPart: Bool = metadataKey != nil || metadataValue != nil
+    let hasSecretPart: Bool = secretKey != nil || secretValue != nil
+    let metadataPart: ResourceCustomFieldDTO = ResourceCustomFieldDTO(metadataJSON: .object(metadataJSON))!
+    let secretPart: ResourceCustomFieldDTO = ResourceCustomFieldDTO(secretJSON: .object(secretJSON))!
 
-    return ResourceCustomFieldDTO(json: json)!
+    switch (hasMetadataPart, hasSecretPart) {
+    case (true, true):
+      return metadataPart.combined(with: secretPart)!
+
+    case (false, true):
+      return secretPart
+
+    case (_, false):
+      return metadataPart
+    }
   }
 }

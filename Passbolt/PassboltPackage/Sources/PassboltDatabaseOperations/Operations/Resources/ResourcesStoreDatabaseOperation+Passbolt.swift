@@ -210,25 +210,30 @@ extension ResourcesStoreDatabaseOperation {
       try connection.execute(uriStatement)
     }
 
-    let customFields: Array<(resourceID: Resource.ID, field: ResourceCustomFieldDTO)> =
-      metadatas.flatMap { (metadata: ResourceMetadataDTO) in
-        metadata.customFields.map { (resourceID: metadata.resourceId, field: $0) }
+    typealias CustomFieldEntry = (resourceID: Resource.ID, fieldID: ResourceCustomFieldDTO.ID, key: String)
+    let customFields: Array<CustomFieldEntry> =
+      metadatas.flatMap { (metadata: ResourceMetadataDTO) -> Array<CustomFieldEntry> in
+        metadata.customFields
+          .compactMap { (field: ResourceCustomFieldDTO) -> CustomFieldEntry? in
+            guard let key: String = field.metadata?.key else { return .none }
+            return (resourceID: metadata.resourceId, fieldID: field.id, key: key)
+          }
       }
-    for customFieldsChunk: ArraySlice<(resourceID: Resource.ID, field: ResourceCustomFieldDTO)>
+    for customFieldsChunk: ArraySlice<CustomFieldEntry>
       in customFields
       .chunked(into: SQLiteBatch.maxRows(perRowBindings: 3))
     {
       var customFieldStatement: SQLiteStatement = "INSERT INTO resourceCustomFields( id, resourceID, key ) VALUES "
-      for (offset, entry): (Int, (resourceID: Resource.ID, field: ResourceCustomFieldDTO))
+      for (offset, entry): (Int, CustomFieldEntry)
         in customFieldsChunk
         .enumerated()
       {
         if offset > 0 { customFieldStatement.append(", ") }
         customFieldStatement.append("( ?, ?, ? )")
         customFieldStatement.appendArguments(
-          entry.field.id.rawValue.uuidString,
+          entry.fieldID.rawValue.uuidString,
           entry.resourceID,
-          entry.field.metadataKey
+          entry.key
         )
       }
       customFieldStatement.append("ON CONFLICT( id ) DO NOTHING;")

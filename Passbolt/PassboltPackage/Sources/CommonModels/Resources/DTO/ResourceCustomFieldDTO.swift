@@ -21,26 +21,44 @@
 // @since         v1.0
 //
 
-public struct ResourceCustomFieldDTO: Sendable, Identifiable, Decodable {
+/// Custom field of a resource, its key and value can be stored in the metadata or in the secret part.
+public struct ResourceCustomFieldDTO: Sendable, Identifiable {
 
   public typealias ID = Tagged<UUID, Self>
 
+  /// Key and value of a custom field as stored in a single resource part.
+  public struct Part: Sendable, Equatable {
+
+    public let key: String?
+    public let value: String?
+
+    public init(
+      key: String?,
+      value: String?
+    ) {
+      self.key = key
+      self.value = value
+    }
+  }
+
   public let id: ID
   public let type: ResourceCustomFieldType
-  public let metadataKey: String?
-  public let secretKey: String?
-  public let metadataValue: String?
-  public let secretValue: String?
+  /// Part stored in the resource metadata (`metadata_key`, `metadata_value`).
+  public let metadata: Part?
+  /// Part stored in the resource secret (`secret_key`, `secret_value`).
+  public let secret: Part?
 
   public var key: String? {
-    metadataKey ?? secretKey
+    metadata?.key ?? secret?.key
   }
 
   public var value: String? {
-    metadataValue ?? secretValue
+    metadata?.value ?? secret?.value
   }
 
-  public init?(json: JSON) {
+  /// Parses a custom field from the metadata part of a resource.
+  /// Only `metadata_key` and `metadata_value` are read, other properties are ignored as the schema allows them.
+  public init?(metadataJSON json: JSON) {
     guard
       let id: ID = .init(json: json.id),
       let type: ResourceCustomFieldType = .init(json: json.type)
@@ -48,48 +66,62 @@ public struct ResourceCustomFieldDTO: Sendable, Identifiable, Decodable {
       return nil
     }
 
-    self.id = id
-    self.type = type
-    self.metadataKey = json.metadata_key.stringValue
-    self.secretKey = json.secret_key.stringValue
-    self.metadataValue = json.metadata_value.stringValue
-    self.secretValue = json.secret_value.stringValue
+    self.init(
+      id: id,
+      type: type,
+      metadata: .init(
+        key: json.metadata_key.stringValue,
+        value: json.metadata_value.stringValue
+      ),
+      secret: .none
+    )
   }
 
-  private enum CodingKeys: String, CodingKey {
-    case id
-    case type
-    case metadataKey = "metadata_key"
-    case secretKey = "secret_key"
-    case metadataValue = "metadata_value"
-    case secretValue = "secret_value"
+  /// Parses a custom field from the secret part of a resource.
+  /// Only `secret_key` and `secret_value` are read, other properties are ignored as the schema allows them.
+  public init?(secretJSON json: JSON) {
+    guard
+      let id: ID = .init(json: json.id),
+      let type: ResourceCustomFieldType = .init(json: json.type)
+    else {
+      return nil
+    }
+
+    self.init(
+      id: id,
+      type: type,
+      metadata: .none,
+      secret: .init(
+        key: json.secret_key.stringValue,
+        value: json.secret_value.stringValue
+      )
+    )
   }
 
   private init(
     id: ID,
     type: ResourceCustomFieldType,
-    metadataKey: String?,
-    metadataValue: String?,
-    secretKey: String?,
-    secretValue: String?
+    metadata: Part?,
+    secret: Part?
   ) {
     self.id = id
     self.type = type
-    self.metadataKey = metadataKey
-    self.metadataValue = metadataValue
-    self.secretKey = secretKey
-    self.secretValue = secretValue
+    self.metadata = metadata
+    self.secret = secret
   }
 
+  /// Validates the field combined from metadata and secret parts.
   public func validate() throws {
-    if metadataKey == .none && secretKey == .none {
+    let hasMetadataKey: Bool = metadata?.key != .none
+    let hasSecretKey: Bool = secret?.key != .none
+    if hasMetadataKey == false && hasSecretKey == false {
       throw InvalidValue.invalid(
         validationRule: ValidationRule.missingKey,
         value: key,
         displayable: "One of metadataKey or secretKey must be provided."
       )
     }
-    if metadataKey != .none && secretKey != .none {
+    if hasMetadataKey && hasSecretKey {
       throw InvalidValue.invalid(
         validationRule: ValidationRule.invalidKey,
         value: key,
@@ -97,41 +129,45 @@ public struct ResourceCustomFieldDTO: Sendable, Identifiable, Decodable {
       )
     }
 
-    if let key: String = self.key, key.count > Self.maxKeyLength {
-      throw InvalidValue.invalid(
-        validationRule: ValidationRule.keyTooLong,
-        value: key,
-        displayable: "Key must have less than 256 characters."
-      )
-    }
+    try validateLimits()
+  }
 
-    if let value: String = self.value, value.count > Self.maxValueLength {
-      throw InvalidValue.invalid(
-        validationRule: ValidationRule.valueTooLong,
-        value: value,
-        displayable: "Value must have less than \(Self.maxValueLength) characters."
-      )
+  /// Validates limits defined by the resource type schema for every available part.
+  /// The key is optional here as it may be provided by the other part.
+  public func validateLimits() throws {
+    for part: Part in [metadata, secret].compactMap({ (part: Part?) -> Part? in part }) {
+      if let key: String = part.key, key.count > Self.maxKeyLength {
+        throw InvalidValue.invalid(
+          validationRule: ValidationRule.keyTooLong,
+          value: key,
+          displayable: "Key must have less than 256 characters."
+        )
+      }
+
+      if let value: String = part.value, value.count > Self.maxValueLength {
+        throw InvalidValue.invalid(
+          validationRule: ValidationRule.valueTooLong,
+          value: value,
+          displayable: "Value must have less than \(Self.maxValueLength) characters."
+        )
+      }
     }
   }
 
+  /// Combines parts of the same field, `nil` when both fields provide the same part.
   public func combined(with other: ResourceCustomFieldDTO) -> ResourceCustomFieldDTO? {
     guard id == other.id, type == other.type else {
       return .none
     }
-    // filter out invalid states - we cannot have both keys or both values
-    if (metadataKey != .none && other.metadataKey != .none)
-      || (secretKey != .none && other.secretKey != .none)
-    {
-      return nil
+    if (metadata != .none && other.metadata != .none) || (secret != .none && other.secret != .none) {
+      return .none
     }
 
     return .init(
       id: id,
       type: type,
-      metadataKey: metadataKey ?? other.metadataKey,
-      metadataValue: metadataValue ?? other.metadataValue,
-      secretKey: secretKey ?? other.secretKey,
-      secretValue: secretValue ?? other.secretValue
+      metadata: metadata ?? other.metadata,
+      secret: secret ?? other.secret
     )
   }
 
@@ -145,8 +181,14 @@ public struct ResourceCustomFieldDTO: Sendable, Identifiable, Decodable {
 
 extension JSON {
 
-  public var customFieldDTOs: Array<ResourceCustomFieldDTO>? {
-    arrayValue?.compactMap { ResourceCustomFieldDTO(json: $0) }
+  /// Custom fields of the metadata part, see `ResourceCustomFieldDTO.init(metadataJSON:)`.
+  public var metadataCustomFieldDTOs: Array<ResourceCustomFieldDTO>? {
+    arrayValue?.compactMap { (json: JSON) -> ResourceCustomFieldDTO? in ResourceCustomFieldDTO(metadataJSON: json) }
+  }
+
+  /// Custom fields of the secret part, see `ResourceCustomFieldDTO.init(secretJSON:)`.
+  public var secretCustomFieldDTOs: Array<ResourceCustomFieldDTO>? {
+    arrayValue?.compactMap { (json: JSON) -> ResourceCustomFieldDTO? in ResourceCustomFieldDTO(secretJSON: json) }
   }
 }
 

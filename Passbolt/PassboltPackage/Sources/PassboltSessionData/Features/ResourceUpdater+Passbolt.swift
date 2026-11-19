@@ -139,9 +139,18 @@ extension ResourceUpdater {
           unchangedResources.append(resource)
         }
       }
+      // a single invalid resource is skipped, it must not abort the whole page
       let validatedResources: Array<ResourceDTO> =
-        try decryptedResources
-        .compactMap { try $0.validate(resourceTypes: resourceTypes.get()) }
+        decryptedResources
+        .compactMap { (resource: ResourceDTO) -> ResourceDTO? in
+          do {
+            return try resource.validate(resourceTypes: resourceTypes.get())
+          }
+          catch {
+            error.logged()
+            return .none
+          }
+        }
 
       if validatedResources.isEmpty == false || unchangedResources.isEmpty == false {
         try await serialOperationExecutor.execute(

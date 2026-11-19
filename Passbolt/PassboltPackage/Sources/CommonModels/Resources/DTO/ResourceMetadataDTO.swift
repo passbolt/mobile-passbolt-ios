@@ -77,7 +77,9 @@ public struct ResourceMetadataDTO: Sendable {
 
     let customFields: Array<JSON> = json[keyPath: \.custom_fields].arrayValue ?? .init()
     // Invalid custom fields are intentionally ignored during parsing
-    self.customFields = customFields.compactMap { .init(json: $0) }
+    self.customFields = customFields.compactMap { (json: JSON) -> ResourceCustomFieldDTO? in
+      ResourceCustomFieldDTO(metadataJSON: json)
+    }
   }
 
   /// Initialize a new resource metadata DTO from Resource DTO.
@@ -239,9 +241,10 @@ extension ResourceMetadataDTO {
       )
     }
 
-    if let customFields: Array<ResourceCustomFieldDTO> = json[keyPath: \.custom_fields].customFieldDTOs {
-      for customField in customFields {
-        try customField.validate()
+    if let customFields: Array<ResourceCustomFieldDTO> = json[keyPath: \.custom_fields].metadataCustomFieldDTOs {
+      for customField: ResourceCustomFieldDTO in customFields {
+        // key presence is validated for combined fields, here only the metadata part is known
+        try customField.validateLimits()
       }
     }
 

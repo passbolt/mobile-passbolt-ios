@@ -60,9 +60,10 @@ public final class ResourceCustomFieldsEditViewController: ViewController {
           let resource: Resource = try update.value
 
           updateState { (viewState: inout ViewState) in
-            let metaCustmoFields: Array<ResourceCustomFieldDTO> = resource.meta.custom_fields.customFieldDTOs ?? .init()
+            let metaCustmoFields: Array<ResourceCustomFieldDTO> =
+              resource.meta.custom_fields.metadataCustomFieldDTOs ?? .init()
             let secretCustomFields: Array<ResourceCustomFieldDTO> =
-              resource.secret.custom_fields.customFieldDTOs ?? .init()
+              resource.secret.custom_fields.secretCustomFieldDTOs ?? .init()
             let combinedCustomFields: Array<ResourceCustomFieldDTO> =
               metaCustmoFields.combined(with: secretCustomFields)
             var customFieldModels: Array<CustomFieldModel> = .init()

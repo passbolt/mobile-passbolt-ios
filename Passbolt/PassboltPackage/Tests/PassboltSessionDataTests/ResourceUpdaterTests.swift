@@ -493,6 +493,87 @@ final class ResourceUpdaterTests: FeaturesTestCase {
     await fulfillment(of: [expectation], timeout: 1.0)
   }
 
+  func test_resourceUpdate_skipsResourceWithInvalidMetadataCustomField_andStoresOthers() async throws {
+    self.set(
+      SessionScope.self,
+      context: .init(
+        account: .mock_ada,
+        configuration: .mock_1.with(metadataEnabled: true)
+      )
+    )
+    let invalidResource: ResourceDTO = mockResource(
+      id: .mock_1,
+      withType: .mock_default,
+      metadataArmoredMessage: "invalid",
+      metadataKeyId: .init(),
+      metadataKeyType: .user
+    )
+    // secret_* properties are not part of the metadata schema, they are ignored
+    let secretKeyInMetadataResource: ResourceDTO = mockResource(
+      id: .mock_3,
+      withType: .mock_default,
+      metadataArmoredMessage: "secret_key",
+      metadataKeyId: .init(),
+      metadataKeyType: .user
+    )
+    let validResource: ResourceDTO = mockResource(
+      id: .mock_2,
+      withType: .mock_default,
+      metadataArmoredMessage: "valid",
+      metadataKeyId: .init(),
+      metadataKeyType: .user
+    )
+    patch(
+      \ResourceTypesFetchNetworkOperation.execute,
+      with: always([.mock_default])
+    )
+    patch(
+      \ResourcesFetchNetworkOperation.execute,
+      with: always([invalidResource, secretKeyInMetadataResource, validResource].asPaginatedResponse)
+    )
+    patch(
+      \MetadataKeysService.decrypt,
+      with: { (armored: String, _, _) in
+        switch armored {
+        case "invalid":
+          return metadataDataMock(customFields: [
+            .object([
+              "id": .string("550e8400-e29b-41d4-a716-446655440000"),
+              "type": .string("text"),
+              "metadata_key": .string(String(repeating: "a", count: 256)),
+            ])
+          ])
+
+        case "secret_key":
+          return metadataDataMock(customFields: [
+            .object([
+              "id": .string("550e8400-e29b-41d4-a716-446655440000"),
+              "type": .string("text"),
+              "secret_key": .string("secret_part_key"),
+            ])
+          ])
+
+        case _:
+          return metadataDataMock()
+        }
+      }
+    )
+    let stored: CriticalState<Array<Resource.ID>> = .init(.init())
+    patch(
+      \ResourcesStoreDatabaseOperation.execute,
+      with: { input async throws in
+        stored.access { (ids: inout Array<Resource.ID>) in
+          ids.append(contentsOf: input.changed.map(\.id))
+        }
+      }
+    )
+
+    let feature: ResourceUpdater = try self.testedInstance()
+    try await feature.updateResources(.serial) { _ in }
+
+    XCTAssertEqual(stored.get(\.self).asSet(), [secretKeyInMetadataResource.id, validResource.id])
+  }
+
   // MARK: Utilizing `modified` field
 
   func test_resourceUpdate_whenIncomingResourceIsModified_shouldUpdateIt() async throws {
@@ -702,6 +783,7 @@ extension ResourceUpdater.Configuration {
 }
 
 private func mockResource(
+  id: Resource.ID = .mock_1,
   withType type: ResourceType,
   metadataArmoredMessage: String? = nil,
   metadataKeyId: MetadataKeyDTO.ID? = nil,
@@ -709,7 +791,7 @@ private func mockResource(
   modified: Date = .init()
 ) -> ResourceDTO {
   .init(
-    id: .mock_1,
+    id: id,
     typeID: type.id,
     parentFolderID: nil,
     favoriteID: nil,
@@ -729,9 +811,14 @@ private func mockResource(
 }
 
 // swift-format-ignore: NeverUseForceTry
-private func metadataDataMock() -> Data {
+private func metadataDataMock(
+  customFields: Array<JSON>? = .none
+) -> Data {
   var metadataJSON: JSON = ResourceMetadataDTO.initialResourceMetadataJSON(for: Resource.mock_1)
   metadataJSON[keyPath: \.name] = .string(Resource.mock_1.name)
   metadataJSON[keyPath: \.resource_type_id] = .string(ResourceTypeDTO.mock_default.id.rawValue.rawValue.uuidString)
+  if let customFields: Array<JSON> {
+    metadataJSON[keyPath: \.custom_fields] = .array(customFields)
+  }  // else - no custom fields
   return try! JSONEncoder().encode(metadataJSON)
 }

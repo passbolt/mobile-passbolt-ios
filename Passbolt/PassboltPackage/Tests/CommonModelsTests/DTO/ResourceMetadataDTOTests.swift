@@ -134,29 +134,34 @@ final class ResourceMetadataDTOTests: TestCase {
     XCTAssertNoThrow(try metadata.validate(with: resource))
   }
 
-  func test_resourceValidation_customFieldsValidation_failsForInvalidFields() throws {
-    let resource = createResourceDTO(name: "test name", description: "test description", username: "test username")
-
-    // Create metadata from resource
-    var metadata = try ResourceMetadataDTO(resource: resource)
-
-    // Modify the internal data to include invalid custom fields (missing key)
-    let json = try JSONDecoder.default.decode(JSON.self, from: metadata.data)
-    var modifiedJson = json
-    modifiedJson[keyPath: \.custom_fields] = .array([
-      .object([
+  func test_resourceValidation_customFieldsValidation_succeedsForFieldWithoutKey() throws {
+    let resource: ResourceDTO = createResourceDTO(name: "test name")
+    // metadata_key is optional in the schema, the key may be in the secret part
+    let metadata: ResourceMetadataDTO = try metadataWithCustomField(
+      [
         "id": .string("550e8400-e29b-41d4-a716-446655440000"),
         "type": .string("text"),
-        // Missing metadata_key and secret_key - should trigger validation error
-      ])
-    ])
+      ],
+      for: resource
+    )
 
-    let modifiedData = try JSONEncoder.default.encode(modifiedJson)
-    metadata = try ResourceMetadataDTO(resourceId: resource.id, data: modifiedData)
+    XCTAssertNoThrow(try metadata.validate(with: resource))
+  }
+
+  func test_resourceValidation_customFieldsValidation_failsForKeyTooLong() throws {
+    let resource: ResourceDTO = createResourceDTO(name: "test name")
+    let metadata: ResourceMetadataDTO = try metadataWithCustomField(
+      [
+        "id": .string("550e8400-e29b-41d4-a716-446655440000"),
+        "type": .string("text"),
+        "metadata_key": .string(String(repeating: "a", count: 256)),
+      ],
+      for: resource
+    )
 
     verifyIfTriggersValidationError(
       try metadata.validate(with: resource),
-      validationRule: ResourceCustomFieldDTO.ValidationRule.missingKey
+      validationRule: ResourceCustomFieldDTO.ValidationRule.keyTooLong
     )
   }
 
@@ -175,6 +180,74 @@ final class ResourceMetadataDTOTests: TestCase {
     metadata = try ResourceMetadataDTO(resourceId: resource.id, data: modifiedData)
 
     XCTAssertNoThrow(try metadata.validate(with: resource))
+  }
+
+  func test_resourceValidation_customFieldsValidation_failsForValueTooLong() throws {
+    let resource: ResourceDTO = createResourceDTO(name: "test name")
+    let metadata: ResourceMetadataDTO = try metadataWithCustomField(
+      [
+        "id": .string("550e8400-e29b-41d4-a716-446655440000"),
+        "type": .string("text"),
+        "metadata_key": .string("valid_key"),
+        "metadata_value": .string(String(repeating: "a", count: 20_001)),
+      ],
+      for: resource
+    )
+
+    verifyIfTriggersValidationError(
+      try metadata.validate(with: resource),
+      validationRule: ResourceCustomFieldDTO.ValidationRule.valueTooLong
+    )
+  }
+
+  func test_resourceValidation_customFieldsValidation_ignoresSecretKeyInMetadata() throws {
+    let resource: ResourceDTO = createResourceDTO(name: "test name")
+    let metadata: ResourceMetadataDTO = try metadataWithCustomField(
+      [
+        "id": .string("550e8400-e29b-41d4-a716-446655440000"),
+        "type": .string("text"),
+        "secret_key": .string("secret_part_key"),
+      ],
+      for: resource
+    )
+
+    XCTAssertNoThrow(try metadata.validate(with: resource))
+    XCTAssertEqual(metadata.customFields.count, 1)
+    XCTAssertNil(metadata.customFields.first?.secret)
+    XCTAssertNil(metadata.customFields.first?.metadata?.key)
+  }
+
+  func test_resourceValidation_customFieldsValidation_ignoresSecretValueInMetadata() throws {
+    let resource: ResourceDTO = createResourceDTO(name: "test name")
+    let metadata: ResourceMetadataDTO = try metadataWithCustomField(
+      [
+        "id": .string("550e8400-e29b-41d4-a716-446655440000"),
+        "type": .string("text"),
+        "metadata_key": .string("valid_key"),
+        "secret_value": .string("secret_part_value"),
+      ],
+      for: resource
+    )
+
+    XCTAssertNoThrow(try metadata.validate(with: resource))
+    XCTAssertEqual(metadata.customFields.first?.metadata?.key, "valid_key")
+    XCTAssertNil(metadata.customFields.first?.secret)
+    XCTAssertNil(metadata.customFields.first?.value)
+  }
+
+  private func metadataWithCustomField(
+    _ customField: Dictionary<String, JSON>,
+    for resource: ResourceDTO
+  ) throws -> ResourceMetadataDTO {
+    var json: JSON = try JSONDecoder.default.decode(
+      JSON.self,
+      from: ResourceMetadataDTO(resource: resource).data
+    )
+    json[keyPath: \.custom_fields] = .array([.object(customField)])
+    return try ResourceMetadataDTO(
+      resourceId: resource.id,
+      data: JSONEncoder.default.encode(json)
+    )
   }
 
   private func createResourceDTO(name: String, description: String? = nil, username: String? = nil) -> ResourceDTO {
