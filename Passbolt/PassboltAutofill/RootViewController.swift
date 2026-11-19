@@ -80,7 +80,13 @@ import UIKit
       .prepareCredentialList()
   }
 
-  /// User picked Passbolt in the passkey sheet without a specific passkey.
+  /// Credential list requested while the relying party waits for a passkey sign in.
+  ///
+  /// The system calls it not only when the user picked Passbolt in the passkey sheet, but also
+  /// when the user opened the credential list from the keyboard on a page using passkey autofill
+  /// (WebAuthn conditional mediation, i.e. `autocomplete="username webauthn"`). Both cases look the same here,
+  /// so passwords are listed together with passkeys able to sign in - a passkey-only list would be empty
+  /// for accounts without passkeys for the relying party.
   @MainActor override internal func prepareCredentialList(
     for serviceIdentifiers: Array<ASCredentialServiceIdentifier>,
     requestParameters: ASPasskeyCredentialRequestParameters
@@ -90,7 +96,7 @@ import UIKit
     applicationExtension
       .requestSuggestions(for: serviceIdentifiers)
     applicationExtension
-      .requestPasskey(.assertion(.init(requestParameters)))
+      .requestPasswordOrPasskey(.init(requestParameters))
     applicationExtension
       .prepareCredentialList()
   }

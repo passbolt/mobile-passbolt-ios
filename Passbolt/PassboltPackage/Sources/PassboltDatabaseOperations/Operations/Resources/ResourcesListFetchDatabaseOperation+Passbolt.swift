@@ -416,6 +416,30 @@ extension ResourcesListFetchDatabaseOperation {
       /* NOP */
     }
 
+    if let includedPasskeyResourceIDs: Set<Resource.ID> = input.includedPasskeyResourceIDs {
+      // an empty set matches no passkeys, resources of other types are not affected
+      statement.append(
+        """
+        AND (
+          resources.typeID NOT IN (
+            SELECT
+              resourceTypes.id
+            FROM
+              resourceTypes
+            WHERE
+              resourceTypes.slug == ?
+          )
+          OR resources.id
+        """
+      )
+      statement.appendArgument(ResourceSpecification.Slug.v5Passkey)
+      statement.append(in: includedPasskeyResourceIDs)
+      statement.append(")")
+    }
+    else {
+      /* NOP */
+    }
+
     // since we cannot use array in query directly
     // we are preparing it manually as argument for each element
     if input.permissions.count > 1 {

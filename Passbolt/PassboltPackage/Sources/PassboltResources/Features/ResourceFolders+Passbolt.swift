@@ -73,8 +73,8 @@ extension ResourceFolders {
 
       try Task.checkCancellation()
 
-      let passkeyResourceIDs: Set<Resource.ID>? = try await PasskeyCredentials.signableResourceIDs(
-        for: filter.passkeyAssertion,
+      let passkeyResourceIDs: PasskeyCredentials.ListedResourceIDs = try await PasskeyCredentials.listedResourceIDs(
+        for: filter.passkeys,
         using: features
       )
       let resources: Array<ResourceListItemDSV> =
@@ -84,9 +84,10 @@ extension ResourceFolders {
             text: filter.text,
             includedTypeSlugs: ResourceSpecification.Slug.listedTypes(
               otpOnly: filter.otpOnly,
-              passkeyOnly: filter.passkeyAssertion != .none
+              passkeys: filter.passkeys
             ),
-            includedResourceIDs: passkeyResourceIDs,
+            includedResourceIDs: passkeyResourceIDs.resources,
+            includedPasskeyResourceIDs: passkeyResourceIDs.passkeys,
             folders: .init(
               folderID: filter.folderID,
               flattenContent: filter.flattenContent

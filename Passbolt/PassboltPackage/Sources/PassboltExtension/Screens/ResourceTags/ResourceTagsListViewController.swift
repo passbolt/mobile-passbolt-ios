@@ -134,28 +134,15 @@ extension ResourcesListViewController.Callbacks {
     let autofillContext: AutofillExtensionContext = features.instance()
     let requestedServiceIdentifiers: Array<AutofillExtensionContext.ServiceIdentifier> =
       autofillContext.requestedServiceIdentifiers()
-    let passkeyAssertion: PasskeyAssertionParameters? = autofillContext.listedPasskeyAssertion()
+    let passkeys: PasskeyListing? = autofillContext.listedPasskeys()
+    let listsOnlyPasskeys: Bool = passkeys?.listsOnlyPasskeys ?? false
     let requestedCredentialKind: AutofillExtensionContext.CredentialKind =
       autofillContext.requestedCredentialKind()
 
     @Sendable @MainActor func selectResource(
       _ resourceID: Resource.ID
     ) async throws {
-      if passkeyAssertion != .none {
-        // the secret is fetched to sign, never filled
-        try await autofillContext.completePasskeyAssertion(with: resourceID, using: features)
-      }
-      else {
-        let features: Features = try features.branch(
-          scope: ResourceScope.self,
-          context: resourceID
-        )
-        let resourceController: ResourceController = try features.instance()
-        try await resourceController.fetchSecretIfNeeded(force: true)
-        let resource: Resource = try await resourceController.state.value
-
-        try autofillContext.complete(with: resource, using: features)
-      }
+      try await autofillContext.completeSelection(of: resourceID, using: features)
     }
 
     @Sendable func createResource() async throws {
@@ -195,7 +182,7 @@ extension ResourcesListViewController.Callbacks {
       .init(
         // every listed passkey can sign, suggesting them would repeat the whole list
         suggestionFilter: { (resource: ResourceListItemDSV) -> Bool in
-          passkeyAssertion == .none && requestedServiceIdentifiers.matches(resource)
+          !listsOnlyPasskeys && requestedServiceIdentifiers.matches(resource)
         },
         onClose: {
           await autofillContext.cancelAndCloseExtension()
@@ -210,11 +197,11 @@ extension ResourcesListViewController.Callbacks {
           await session.close(.none)
         },
         // passkeys are created only by relying parties
-        createResource: passkeyAssertion == .none ? createResource : .none,
+        createResource: listsOnlyPasskeys ? .none : createResource,
         selectResource: selectResource(_:),
         backAction: allowBack ? { @Sendable in } : .none,
         oneTimeCodeMode: requestedCredentialKind == .oneTimeCode,
-        passkeyAssertion: passkeyAssertion
+        passkeys: passkeys
       )
   }
 }

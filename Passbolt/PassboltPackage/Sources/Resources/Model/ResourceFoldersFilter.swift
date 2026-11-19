@@ -32,8 +32,8 @@ public struct ResourceFoldersFilter {
   public var permissions: OrderedSet<Permission>
   /// Limits resources to TOTP resource types, folders are not affected.
   public var otpOnly: Bool
-  /// Limits resources to passkeys able to sign the assertion, folders are not affected.
-  public var passkeyAssertion: PasskeyAssertionParameters?
+  /// Passkeys listed for a waiting passkey sign in, folders are not affected.
+  public var passkeys: PasskeyListing?
   public var limit: Int?
   public var offset: Int
 
@@ -44,7 +44,7 @@ public struct ResourceFoldersFilter {
     flattenContent: Bool,
     permissions: OrderedSet<Permission>,
     otpOnly: Bool = false,
-    passkeyAssertion: PasskeyAssertionParameters? = .none,
+    passkeys: PasskeyListing? = .none,
     limit: Int? = .none,
     offset: Int = 0
   ) {
@@ -54,7 +54,7 @@ public struct ResourceFoldersFilter {
     self.flattenContent = flattenContent
     self.permissions = permissions
     self.otpOnly = otpOnly
-    self.passkeyAssertion = passkeyAssertion
+    self.passkeys = passkeys
     self.limit = limit
     self.offset = offset
   }

@@ -46,6 +46,10 @@ public struct ResourcesDatabaseFilter {
   // included resources search (AND) - none ignores this parameter,
   // empty matches no resources
   public var includedResourceIDs: Set<Resource.ID>?
+  // included passkey resources search (AND) - limits passkeys to the given resources,
+  // resources of other types are not affected, none ignores this parameter,
+  // empty matches no passkeys
+  public var includedPasskeyResourceIDs: Set<Resource.ID>?
   // included permissions search (AND) - empty ignores this parameter
   public var permissions: Set<Permission>
   // included tags search (AND) - matches when any of tags matches,
@@ -72,6 +76,7 @@ public struct ResourcesDatabaseFilter {
     includedTypeSlugs: Set<ResourceSpecification.Slug> = .init(),
     excludedTypeSlugs: Set<ResourceSpecification.Slug> = .init(),
     includedResourceIDs: Set<Resource.ID>? = .none,
+    includedPasskeyResourceIDs: Set<Resource.ID>? = .none,
     permissions: Set<Permission> = .init(),
     tags: Set<ResourceTag.ID> = .init(),
     userGroups: Set<UserGroup.ID> = .init(),
@@ -90,6 +95,7 @@ public struct ResourcesDatabaseFilter {
     self.includedTypeSlugs = includedTypeSlugs
     self.excludedTypeSlugs = excludedTypeSlugs
     self.includedResourceIDs = includedResourceIDs
+    self.includedPasskeyResourceIDs = includedPasskeyResourceIDs
     self.permissions = permissions
     self.tags = tags
     self.userGroups = userGroups

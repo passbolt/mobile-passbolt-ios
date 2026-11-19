@@ -30,6 +30,8 @@ import XCTest
 
 final internal class ResourcesListFetchDatabaseOperationTests: DatabaseOperationsTestCase {
 
+  private let passkeyResourceType: ResourceType = .init(id: .init(), slug: .v5Passkey)
+
   override internal func registerOperations() {
     register(
       { $0.usePassboltResourcesListFetchDatabaseOperation() },
@@ -41,7 +43,7 @@ final internal class ResourcesListFetchDatabaseOperationTests: DatabaseOperation
     try await super.commonPrepare()
 
     try await self.storeUsers([currentUser])
-    try await self.storeResourceTypes([testResourceType])
+    try await self.storeResourceTypes([testResourceType, passkeyResourceType])
   }
 
   internal func test_whenSearching_for_resources_thenResourcesAreReturned() async throws {
@@ -280,6 +282,60 @@ final internal class ResourcesListFetchDatabaseOperationTests: DatabaseOperation
     )
 
     XCTAssertEqual(results.count, 0)
+  }
+
+  internal func test_whenFilteringByPasskeyResourceIDs_thenOtherPasskeysAreNotReturned() async throws {
+    let password: ResourceDTO = .create(resourceTypeId: testResourceType.id, name: "Alpha Password")
+    let includedPasskey: ResourceDTO = .create(resourceTypeId: passkeyResourceType.id, name: "Beta Passkey")
+    let otherPasskey: ResourceDTO = .create(resourceTypeId: passkeyResourceType.id, name: "Gamma Passkey")
+    try await self.storeResources([password, includedPasskey, otherPasskey])
+
+    let operation: ResourcesListFetchDatabaseOperation = try self.testedInstance()
+    let results: Array<ResourceListItemDSV> = try await operation.execute(
+      .init(
+        sorting: .nameAlphabetically,
+        includedPasskeyResourceIDs: [includedPasskey.id]
+      )
+    )
+
+    XCTAssertEqual(
+      results.map { (item: ResourceListItemDSV) -> Resource.ID in item.id },
+      [password.id, includedPasskey.id]
+    )
+  }
+
+  internal func test_whenFilteringByEmptyPasskeyResourceIDs_thenOnlyOtherResourcesAreReturned() async throws {
+    let password: ResourceDTO = .create(resourceTypeId: testResourceType.id, name: "Alpha Password")
+    let passkey: ResourceDTO = .create(resourceTypeId: passkeyResourceType.id, name: "Beta Passkey")
+    try await self.storeResources([password, passkey])
+
+    let operation: ResourcesListFetchDatabaseOperation = try self.testedInstance()
+    let results: Array<ResourceListItemDSV> = try await operation.execute(
+      .init(
+        sorting: .nameAlphabetically,
+        includedPasskeyResourceIDs: .init()
+      )
+    )
+
+    XCTAssertEqual(results.map { (item: ResourceListItemDSV) -> Resource.ID in item.id }, [password.id])
+  }
+
+  internal func test_whenFilteringByPasskeyAndResourceIDs_thenBothFiltersApply() async throws {
+    let password: ResourceDTO = .create(resourceTypeId: testResourceType.id, name: "Alpha Password")
+    let includedPasskey: ResourceDTO = .create(resourceTypeId: passkeyResourceType.id, name: "Beta Passkey")
+    let otherPasskey: ResourceDTO = .create(resourceTypeId: passkeyResourceType.id, name: "Gamma Passkey")
+    try await self.storeResources([password, includedPasskey, otherPasskey])
+
+    let operation: ResourcesListFetchDatabaseOperation = try self.testedInstance()
+    let results: Array<ResourceListItemDSV> = try await operation.execute(
+      .init(
+        sorting: .nameAlphabetically,
+        includedResourceIDs: [includedPasskey.id, otherPasskey.id],
+        includedPasskeyResourceIDs: [includedPasskey.id]
+      )
+    )
+
+    XCTAssertEqual(results.map { (item: ResourceListItemDSV) -> Resource.ID in item.id }, [includedPasskey.id])
   }
 
   internal func test_whenSearchingWithNoMatch_thenEmptyResultsReturned() async throws {

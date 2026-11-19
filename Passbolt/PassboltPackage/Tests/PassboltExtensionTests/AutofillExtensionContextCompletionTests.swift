@@ -168,22 +168,227 @@ final class AutofillExtensionContextCompletionTests: FeaturesTestCase {
     )
   }
 
-  @MainActor func test_listedPasskeyAssertion_isSystemRequest_forPasskeySignIn() {
+  @MainActor func test_listedPasskeys_isSignableOnly_forPasskeySignIn() {
     let context: AutofillExtensionContext = self.context(request: .passkey(.assertion(self.assertionRequest)))
 
     XCTAssertEqual(
-      context.listedPasskeyAssertion(),
-      PasskeyAssertionParameters(
-        relyingPartyID: "webauthn.io",
-        clientDataHash: Data(repeating: 0xCD, count: 32),
-        allowedCredentialIDs: [Data([0x01, 0x02])]
+      context.listedPasskeys(),
+      .signableOnly(
+        PasskeyAssertionParameters(
+          relyingPartyID: "webauthn.io",
+          clientDataHash: Data(repeating: 0xCD, count: 32),
+          allowedCredentialIDs: [Data([0x01, 0x02])]
+        )
       )
     )
   }
 
-  @MainActor func test_listedPasskeyAssertion_isNone_forOtherRequests() {
-    XCTAssertNil(self.context(kind: .password).listedPasskeyAssertion())
-    XCTAssertNil(self.context(kind: .oneTimeCode).listedPasskeyAssertion())
+  @MainActor func test_listedPasskeys_isSignableWithOtherResources_forPasswordOrPasskey() {
+    let context: AutofillExtensionContext = self.context(request: .passwordOrPasskey(self.assertionRequest))
+
+    XCTAssertEqual(
+      context.listedPasskeys(),
+      .signableWithOtherResources(
+        PasskeyAssertionParameters(
+          relyingPartyID: "webauthn.io",
+          clientDataHash: Data(repeating: 0xCD, count: 32),
+          allowedCredentialIDs: [Data([0x01, 0x02])]
+        )
+      )
+    )
+  }
+
+  @MainActor func test_listedPasskeys_isNone_forOtherRequests() {
+    XCTAssertNil(self.context(kind: .password).listedPasskeys())
+    XCTAssertNil(self.context(kind: .oneTimeCode).listedPasskeys())
+  }
+
+  @MainActor func test_complete_withPasswordOrPasskeyRequest_completesWithCredential() throws {
+    try self.context(request: .passwordOrPasskey(self.assertionRequest))
+      .complete(with: .mock_1, using: self.testedFeatures)
+
+    XCTAssertEqual(self.completedCredential.get(\.self)?.password, "R@nD0m")
+    XCTAssertNil(self.completedCode.get(\.self))
+  }
+
+  @MainActor func test_completePasskeyAssertionIfSignable_signsPasskey_whenItCanSign() async throws {
+    // read on the main actor, the mock runs outside of it
+    let signingPasskey: PasskeyCredentialDSV = self.signingPasskey
+    patch(
+      \PasskeyCredentials.matching,
+      with: always([signingPasskey])
+    )
+    let signedResourceID: CriticalState<Resource.ID?> = .init(.none)
+    patch(
+      \PasskeyCredentials.signAssertion,
+      with: { (resourceID: Resource.ID, _: PasskeyAssertionParameters) -> PasskeyAssertionOutcome in
+        signedResourceID.set(resourceID)
+        return .init(
+          userHandle: Data([0xFB, 0xFF]),
+          credentialID: Data([0x01, 0x02]),
+          authenticatorData: Data([0x0A]),
+          signature: Data([0x0B])
+        )
+      }
+    )
+    let completed: CriticalState<PasskeyAssertionResult?> = .init(.none)
+    var context: AutofillExtensionContext = self.context(request: .passwordOrPasskey(self.assertionRequest))
+    context.completeWithPasskeyAssertion = { (result: PasskeyAssertionResult) in
+      completed.set(result)
+    }
+
+    let signed: Bool = try await context.completePasskeyAssertionIfSignable(
+      with: .mock_2,
+      using: self.testedFeatures
+    )
+
+    XCTAssertTrue(signed)
+    XCTAssertEqual(signedResourceID.get(\.self), .mock_2)
+    XCTAssertEqual(completed.get(\.self)?.relyingPartyID, "webauthn.io")
+    XCTAssertNil(self.completedCredential.get(\.self))
+  }
+
+  @MainActor func test_completePasskeyAssertionIfSignable_returnsFalse_withoutSigning_forOtherResources() async throws {
+    // read on the main actor, the mock runs outside of it
+    let signingPasskey: PasskeyCredentialDSV = self.signingPasskey
+    patch(
+      \PasskeyCredentials.matching,
+      with: always([signingPasskey])
+    )
+    patch(
+      \PasskeyCredentials.signAssertion,
+      with: { (_: Resource.ID, _: PasskeyAssertionParameters) -> PasskeyAssertionOutcome in
+        XCTFail("Resource which is not a signing passkey must not be signed")
+        throw MockIssue.error()
+      }
+    )
+
+    let signed: Bool = try await self.context(request: .passwordOrPasskey(self.assertionRequest))
+      .completePasskeyAssertionIfSignable(with: .mock_1, using: self.testedFeatures)
+
+    // filled as a password by the caller
+    XCTAssertFalse(signed)
+  }
+
+  @MainActor func test_completePasskeyAssertionIfSignable_returnsFalse_withoutSigning_forOtherRequests() async throws {
+    patch(
+      \PasskeyCredentials.matching,
+      with: { (_: PasskeyAssertionParameters) -> Array<PasskeyCredentialDSV> in
+        XCTFail("Passkeys must not be matched without a waiting passkey sign in")
+        throw MockIssue.error()
+      }
+    )
+
+    let signed: Bool = try await self.context(kind: .password)
+      .completePasskeyAssertionIfSignable(with: .mock_2, using: self.testedFeatures)
+
+    XCTAssertFalse(signed)
+  }
+
+  @MainActor func test_completeSelection_signsPickedPasskey_forPasskeyOnlyList() async throws {
+    let signedResourceID: CriticalState<Resource.ID?> = .init(.none)
+    patch(
+      \PasskeyCredentials.signAssertion,
+      with: { (resourceID: Resource.ID, _: PasskeyAssertionParameters) -> PasskeyAssertionOutcome in
+        signedResourceID.set(resourceID)
+        return .init(
+          userHandle: Data([0xFB, 0xFF]),
+          credentialID: Data([0x01, 0x02]),
+          authenticatorData: Data([0x0A]),
+          signature: Data([0x0B])
+        )
+      }
+    )
+    let completed: CriticalState<PasskeyAssertionResult?> = .init(.none)
+    var context: AutofillExtensionContext = self.context(request: .passkey(.assertion(self.assertionRequest)))
+    context.completeWithPasskeyAssertion = { (result: PasskeyAssertionResult) in
+      completed.set(result)
+    }
+
+    try await context.completeSelection(of: .mock_2, using: self.testedFeatures)
+
+    XCTAssertEqual(signedResourceID.get(\.self), .mock_2)
+    XCTAssertEqual(completed.get(\.self)?.relyingPartyID, "webauthn.io")
+    XCTAssertNil(self.completedCredential.get(\.self))
+  }
+
+  @MainActor func test_completeSelection_signsPasskey_forPasswordsWithPasskeysList_whenItCanSign() async throws {
+    // read on the main actor, the mock runs outside of it
+    let signingPasskey: PasskeyCredentialDSV = self.signingPasskey
+    patch(
+      \PasskeyCredentials.matching,
+      with: always([signingPasskey])
+    )
+    patch(
+      \PasskeyCredentials.signAssertion,
+      with: always(
+        PasskeyAssertionOutcome(
+          userHandle: Data([0xFB, 0xFF]),
+          credentialID: Data([0x01, 0x02]),
+          authenticatorData: Data([0x0A]),
+          signature: Data([0x0B])
+        )
+      )
+    )
+    patch(
+      \ResourceController.fetchSecretIfNeeded,
+      with: { (_: Bool) async throws -> JSON in
+        XCTFail("Passkey able to sign must not have its secret filled")
+        throw MockIssue.error()
+      }
+    )
+    let completed: CriticalState<PasskeyAssertionResult?> = .init(.none)
+    var context: AutofillExtensionContext = self.context(request: .passwordOrPasskey(self.assertionRequest))
+    context.completeWithPasskeyAssertion = { (result: PasskeyAssertionResult) in
+      completed.set(result)
+    }
+
+    try await context.completeSelection(of: .mock_2, using: self.testedFeatures)
+
+    XCTAssertEqual(completed.get(\.self)?.relyingPartyID, "webauthn.io")
+    XCTAssertNil(self.completedCredential.get(\.self))
+  }
+
+  @MainActor func test_completeSelection_fillsPassword_forPasswordsWithPasskeysList_forOtherResources() async throws {
+    // read on the main actor, the mock runs outside of it
+    let signingPasskey: PasskeyCredentialDSV = self.signingPasskey
+    patch(
+      \PasskeyCredentials.matching,
+      with: always([signingPasskey])
+    )
+    patch(
+      \PasskeyCredentials.signAssertion,
+      with: { (_: Resource.ID, _: PasskeyAssertionParameters) -> PasskeyAssertionOutcome in
+        XCTFail("Resource which is not a signing passkey must not be signed")
+        throw MockIssue.error()
+      }
+    )
+    patch(
+      \ResourceController.fetchSecretIfNeeded,
+      with: always(.null)
+    )
+    patch(
+      \ResourceController.state,
+      with: Constant(Resource.mock_1).asAnyUpdatable()
+    )
+
+    try await self.context(request: .passwordOrPasskey(self.assertionRequest))
+      .completeSelection(of: .mock_1, using: self.testedFeatures)
+
+    XCTAssertEqual(self.completedCredential.get(\.self)?.password, "R@nD0m")
+  }
+
+  private var signingPasskey: PasskeyCredentialDSV {
+    .init(
+      resourceID: .mock_2,
+      name: "webauthn.io",
+      passkey: .init(
+        relyingPartyID: "webauthn.io",
+        credentialID: Data([0x01, 0x02]),
+        userHandle: Data([0xFB, 0xFF]),
+        userName: "demo1"
+      )
+    )
   }
 
   private var assertionRequest: PasskeyAssertionRequest {

@@ -63,7 +63,8 @@ internal final class ResourceFolderContentViewController: ViewController {
       .requestedServiceIdentifiers()
     self.requestedServiceIdentifiers = requestedServiceIdentifiers
     let oneTimeCodeMode: Bool = self.autofillContext.requestedCredentialKind() == .oneTimeCode
-    let passkeyAssertion: PasskeyAssertionParameters? = self.autofillContext.listedPasskeyAssertion()
+    let passkeys: PasskeyListing? = self.autofillContext.listedPasskeys()
+    let listsOnlyPasskeys: Bool = passkeys?.listsOnlyPasskeys ?? false
 
     let folderName: DisplayableString =
       context.folderDetails.map { .raw($0.name) }
@@ -105,18 +106,18 @@ internal final class ResourceFolderContentViewController: ViewController {
               flattenContent: !text.isEmpty,
               permissions: [],
               otpOnly: oneTimeCodeMode,
-              passkeyAssertion: passkeyAssertion
+              passkeys: passkeys
             )
           }
         )
         .asAnyUpdatable(),
         // every listed passkey can sign, suggesting them would repeat the whole list
         suggestionFilter: { (resource: ResourceListItemDSV) -> Bool in
-          passkeyAssertion == .none && requestedServiceIdentifiers.matches(resource)
+          !listsOnlyPasskeys && requestedServiceIdentifiers.matches(resource)
         },
         createFolder: .none,
         // passkeys are created only by relying parties, resources only in root or owned / write folders
-        createResource: passkeyAssertion == .none && context.folderDetails?.permission != .read
+        createResource: !listsOnlyPasskeys && context.folderDetails?.permission != .read
           ? self.createResource
           : .none,
         selectFolder: { [weak self] in try await self?.selectFolder($0) },
@@ -177,20 +178,7 @@ extension ResourceFolderContentViewController {
   @Sendable internal func selectResource(
     _ resourceID: Resource.ID
   ) async throws {
-    guard self.autofillContext.listedPasskeyAssertion() == .none
-    else {
-      // the secret is fetched to sign, never filled
-      return try await self.autofillContext.completePasskeyAssertion(with: resourceID, using: self.features)
-    }
-    let features: Features = try self.features.branch(
-      scope: ResourceScope.self,
-      context: resourceID
-    )
-    let resourceController: ResourceController = try features.instance()
-    try await resourceController.fetchSecretIfNeeded(force: true)
-    let resource: Resource = try await resourceController.state.value
-
-    try self.autofillContext.complete(with: resource, using: features)
+    try await self.autofillContext.completeSelection(of: resourceID, using: self.features)
   }
 
   internal final func selectFolder(

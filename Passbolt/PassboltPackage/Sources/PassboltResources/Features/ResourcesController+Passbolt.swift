@@ -44,8 +44,8 @@ extension ResourcesController {
     @Sendable nonisolated func filteredResourcesList(
       _ filter: ResourcesFilter
     ) async throws -> Array<ResourceListItemDSV> {
-      let passkeyResourceIDs: Set<Resource.ID>? = try await PasskeyCredentials.signableResourceIDs(
-        for: filter.passkeyAssertion,
+      let passkeyResourceIDs: PasskeyCredentials.ListedResourceIDs = try await PasskeyCredentials.listedResourceIDs(
+        for: filter.passkeys,
         using: features
       )
       return try await resourcesListFetchDatabaseOperation(
@@ -65,9 +65,10 @@ extension ResourcesController {
           favoriteOnly: filter.favoriteOnly,
           includedTypeSlugs: ResourceSpecification.Slug.listedTypes(
             otpOnly: filter.otpOnly,
-            passkeyOnly: filter.passkeyAssertion != .none
+            passkeys: filter.passkeys
           ),
-          includedResourceIDs: passkeyResourceIDs,
+          includedResourceIDs: passkeyResourceIDs.resources,
+          includedPasskeyResourceIDs: passkeyResourceIDs.passkeys,
           permissions: Set(filter.permissions),
           tags: filter.tags,
           userGroups: filter.userGroups,
@@ -101,14 +102,44 @@ extension ResourcesController {
 
 extension PasskeyCredentials {
 
-  /// Resources of passkeys able to sign the assertion, none when the list is not limited to passkeys.
-  /// Computed for each list fetch, users hold few passkeys and the set changes only with a data refresh.
-  internal static func signableResourceIDs(
-    for parameters: PasskeyAssertionParameters?,
+  /// Resource IDs a list is limited to, see `ResourcesDatabaseFilter` - none ignores the limit.
+  internal struct ListedResourceIDs {
+
+    /// Limits all listed resources (`includedResourceIDs`).
+    internal let resources: Set<Resource.ID>?
+    /// Limits only listed passkeys, resources of other types are not affected (`includedPasskeyResourceIDs`).
+    internal let passkeys: Set<Resource.ID>?
+  }
+
+  /// Resources of passkeys able to sign the listed assertion, applied to the list as the listing requires.
+  internal static func listedResourceIDs(
+    for listing: PasskeyListing?,
     using features: Features
-  ) async throws -> Set<Resource.ID>? {
-    guard let parameters: PasskeyAssertionParameters = parameters
-    else { return .none }
+  ) async throws -> ListedResourceIDs {
+    switch listing {
+    case .none:
+      return .init(resources: .none, passkeys: .none)
+
+    case .signableOnly(let assertion):
+      return .init(
+        resources: try await signableResourceIDs(for: assertion, using: features),
+        passkeys: .none
+      )
+
+    case .signableWithOtherResources(let assertion):
+      return .init(
+        resources: .none,
+        passkeys: try await signableResourceIDs(for: assertion, using: features)
+      )
+    }
+  }
+
+  /// Resources of passkeys able to sign the assertion.
+  /// Computed for each list fetch, users hold few passkeys and the set changes only with a data refresh.
+  private static func signableResourceIDs(
+    for parameters: PasskeyAssertionParameters,
+    using features: Features
+  ) async throws -> Set<Resource.ID> {
     let passkeyCredentials: PasskeyCredentials = try await features.instance()
     return Set(
       try await passkeyCredentials.matching(parameters)
@@ -122,22 +153,35 @@ extension PasskeyCredentials {
 extension ResourceSpecification.Slug {
 
   /// Resource types a list is limited to, empty when all types are listed.
-  /// Passkeys are listed in the extension only to sign in with them.
+  /// Passkeys are listed in the extension only to sign in with them. Types do not select which passkeys
+  /// are able to sign in - `PasskeyCredentials.listedResourceIDs` does it.
+  /// - Parameters:
+  ///   - otpOnly: Lists only TOTP resources, ignored for `signableOnly` passkeys.
+  ///   - passkeys: `signableOnly` lists only passkeys and takes precedence over `otpOnly`.
+  ///     `signableWithOtherResources` adds passkeys to the resources the extension can fill, ignored when
+  ///     `otpOnly` is set and outside the extension, where all types are listed.
+  /// - Returns: Slugs of the listed resource types, empty when all types are listed.
   internal static func listedTypes(
     otpOnly: Bool,
-    passkeyOnly: Bool
+    passkeys: PasskeyListing?
   ) -> Set<ResourceSpecification.Slug> {
-    if passkeyOnly {
+    switch passkeys {
+    case .signableOnly:
       return [.v5Passkey]
-    }
-    else if otpOnly {
-      return ResourceSpecification.Slug.allTOTPTypes
-    }
-    else if isInExtensionContext {
-      return ResourceSpecification.Slug.autofillTypes
-    }
-    else {
-      return .init()
+
+    case .signableWithOtherResources where !otpOnly && isInExtensionContext:
+      return ResourceSpecification.Slug.autofillTypes.union([.v5Passkey])
+
+    case .signableWithOtherResources, .none:
+      if otpOnly {
+        return ResourceSpecification.Slug.allTOTPTypes
+      }
+      else if isInExtensionContext {
+        return ResourceSpecification.Slug.autofillTypes
+      }
+      else {
+        return .init()
+      }
     }
   }
 

@@ -23,6 +23,7 @@
 
 import Accounts
 import CommonModels
+import FeatureScopes
 import Features
 import Resources
 
@@ -87,6 +88,10 @@ extension AutofillExtensionContext {
     case picked(CredentialKind, CredentialRecordIdentifier)
     /// Passkey registration or sign in requested in the system passkey sheet.
     case passkey(PasskeyRequest)
+    /// Credential list requested while the relying party waits for a passkey sign in,
+    /// i.e. Passbolt picked in the passkey sheet or the keyboard used on a page with passkey autofill.
+    /// Passwords are listed together with passkeys able to sign in, the picked one completes the request.
+    case passwordOrPasskey(PasskeyAssertionRequest)
 
     public var credentialKind: CredentialKind {
       switch self {
@@ -95,6 +100,10 @@ extension AutofillExtensionContext {
 
       case .passkey:
         return .passkey
+
+      case .passwordOrPasskey:
+        // resources other than passkeys are filled as passwords, also the ones created from the list
+        return .password
       }
     }
   }
@@ -138,12 +147,75 @@ extension AutofillExtensionContext {
     self.request().credentialKind
   }
 
-  /// Passkey sign in requested in the system sheet, the resources list is limited to passkeys able to sign it.
-  /// None for other requests.
-  @MainActor internal func listedPasskeyAssertion() -> PasskeyAssertionParameters? {
-    guard case .passkey(.assertion(let request)) = self.request()
-    else { return .none }
-    return request.parameters
+  /// Passkeys the resources list shows for a waiting passkey sign in. None for other requests.
+  ///
+  /// A passkey picked in the system sheet whose record identifier could not be resolved limits the list
+  /// to passkeys able to sign it. A credential list requested while a passkey sign in waits shows them
+  /// together with passwords.
+  @MainActor internal func listedPasskeys() -> PasskeyListing? {
+    switch self.request() {
+    case .passkey(.assertion(let request)):
+      return .signableOnly(request.parameters)
+
+    case .passwordOrPasskey(let request):
+      return .signableWithOtherResources(request.parameters)
+
+    case .list, .picked, .passkey(.registration):
+      return .none
+    }
+  }
+
+  /// Signs the waiting passkey sign in when the picked resource is a passkey able to sign it.
+  /// - Returns: False when no passkey sign in is waiting or the resource can not sign it,
+  ///   the resource has to be filled as a password then.
+  @MainActor internal func completePasskeyAssertionIfSignable(
+    with resourceID: Resource.ID,
+    using features: Features
+  ) async throws -> Bool {
+    guard case .passwordOrPasskey(let request) = self.request()
+    else { return false }
+    let passkeyCredentials: PasskeyCredentials = try features.instance()
+    let signable: Bool = try await passkeyCredentials.matching(request.parameters)
+      .contains { (passkey: PasskeyCredentialDSV) -> Bool in
+        passkey.resourceID == resourceID
+      }
+    guard signable
+    else { return false }
+    try await self.completePasskeyAssertion(
+      request,
+      with: resourceID,
+      using: features
+    )
+    return true
+  }
+
+  /// Completes the request with the resource picked from the resources list.
+  ///
+  /// A list limited to passkeys signs the passkey sign in with the picked passkey. A list showing passwords
+  /// together with passkeys signs it when the picked resource is a passkey able to sign it.
+  /// Other resources are filled with their secret.
+  @MainActor internal func completeSelection(
+    of resourceID: Resource.ID,
+    using features: Features
+  ) async throws {
+    if case .signableOnly = self.listedPasskeys() {
+      // the secret is fetched to sign, never filled
+      try await self.completePasskeyAssertion(with: resourceID, using: features)
+    }
+    else if try await self.completePasskeyAssertionIfSignable(with: resourceID, using: features) {
+      return  // passkey picked from the list showing passwords together with passkeys, signed instead of filled
+    }
+    else {
+      let resourceFeatures: Features = try features.branch(
+        scope: ResourceScope.self,
+        context: resourceID
+      )
+      let resourceController: ResourceController = try resourceFeatures.instance()
+      try await resourceController.fetchSecretIfNeeded(force: true)
+      let resource: Resource = try await resourceController.state.value
+
+      try self.complete(with: resource, using: resourceFeatures)
+    }
   }
 
   @MainActor internal func complete(

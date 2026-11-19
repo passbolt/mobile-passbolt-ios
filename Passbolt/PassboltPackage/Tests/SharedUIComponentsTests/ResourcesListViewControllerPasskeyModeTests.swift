@@ -76,7 +76,7 @@ final class ResourcesListViewControllerPasskeyModeTests: FeaturesTestCase {
   }
 
   private func makeContext(
-    passkeyAssertion: PasskeyAssertionParameters?,
+    passkeys: PasskeyListing?,
     createResource: (@Sendable () async throws -> Void)? = {}
   ) -> ResourcesListViewController.Context {
     .init(
@@ -89,35 +89,45 @@ final class ResourcesListViewControllerPasskeyModeTests: FeaturesTestCase {
         createResource: createResource,
         selectResource: { (_: Resource.ID) in },
         backAction: .none,
-        passkeyAssertion: passkeyAssertion
+        passkeys: passkeys
       )
     )
   }
 
   func test_contentFilter_isLimitedToSigningPasskeys_forPasskeySignIn() async throws {
     let tested: ResourcesListViewController = try self.testedInstance(
-      context: makeContext(passkeyAssertion: self.assertion)
+      context: makeContext(passkeys: .signableOnly(self.assertion))
     )
 
     await tested.contentController.viewState.updateIfNeeded()
 
-    XCTAssertEqual(requestedFilter.get(\.self)?.passkeyAssertion, self.assertion)
+    XCTAssertEqual(requestedFilter.get(\.self)?.passkeys, .signableOnly(self.assertion))
+  }
+
+  func test_contentFilter_listsSigningPasskeysWithOtherResources_forPasswordOrPasskey() async throws {
+    let tested: ResourcesListViewController = try self.testedInstance(
+      context: makeContext(passkeys: .signableWithOtherResources(self.assertion))
+    )
+
+    await tested.contentController.viewState.updateIfNeeded()
+
+    XCTAssertEqual(requestedFilter.get(\.self)?.passkeys, .signableWithOtherResources(self.assertion))
   }
 
   func test_contentFilter_isNotLimitedToPasskeys_withoutPasskeySignIn() async throws {
     let tested: ResourcesListViewController = try self.testedInstance(
-      context: makeContext(passkeyAssertion: .none)
+      context: makeContext(passkeys: .none)
     )
 
     await tested.contentController.viewState.updateIfNeeded()
 
     XCTAssertNotNil(requestedFilter.get(\.self))
-    XCTAssertNil(requestedFilter.get(\.self)?.passkeyAssertion)
+    XCTAssertNil(requestedFilter.get(\.self)?.passkeys)
   }
 
   @MainActor func test_createResourceAction_isNone_withoutCreateResource() throws {
     let tested: ResourcesListViewController = try self.testedInstance(
-      context: makeContext(passkeyAssertion: self.assertion, createResource: .none)
+      context: makeContext(passkeys: .signableOnly(self.assertion), createResource: .none)
     )
 
     XCTAssertNil(tested.contentController.createResourceAction)
@@ -125,7 +135,7 @@ final class ResourcesListViewControllerPasskeyModeTests: FeaturesTestCase {
 
   @MainActor func test_createResourceAction_isAvailable_withCreateResource() throws {
     let tested: ResourcesListViewController = try self.testedInstance(
-      context: makeContext(passkeyAssertion: .none)
+      context: makeContext(passkeys: .none)
     )
 
     XCTAssertNotNil(tested.contentController.createResourceAction)

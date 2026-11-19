@@ -29,8 +29,9 @@ public struct ResourcesFilter {
   public var text: String
   public var favoriteOnly: Bool
   public var otpOnly: Bool
-  /// Limits resources to passkeys able to sign the assertion, none lists resources of any type.
-  public var passkeyAssertion: PasskeyAssertionParameters?
+  /// Passkeys listed for a waiting passkey sign in, none applies no passkey filtering
+  /// (the autofill extension then lists no passkeys).
+  public var passkeys: PasskeyListing?
   public var permissions: OrderedSet<Permission>
   public var tags: Set<ResourceTag.ID>
   public var userGroups: Set<UserGroup.ID>
@@ -44,7 +45,7 @@ public struct ResourcesFilter {
     text: String = .init(),
     favoriteOnly: Bool = false,
     otpOnly: Bool = false,
-    passkeyAssertion: PasskeyAssertionParameters? = .none,
+    passkeys: PasskeyListing? = .none,
     permissions: OrderedSet<Permission> = .init(),
     tags: Set<ResourceTag.ID> = .init(),
     userGroups: Set<UserGroup.ID> = .init(),
@@ -57,7 +58,7 @@ public struct ResourcesFilter {
     self.text = text
     self.favoriteOnly = favoriteOnly
     self.otpOnly = otpOnly
-    self.passkeyAssertion = passkeyAssertion
+    self.passkeys = passkeys
     self.permissions = permissions
     self.tags = tags
     self.userGroups = userGroups

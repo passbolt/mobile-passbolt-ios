@@ -155,13 +155,14 @@ final class ResourcesControllerTests: FeaturesTestCase {
       .init(
         sorting: .nameAlphabetically,
         otpOnly: true,
-        passkeyAssertion: assertion
+        passkeys: .signableOnly(assertion)
       )
     )
 
     // passkeys of other accounts or websites are not listed, they cannot sign the request
     XCTAssertEqual(matched.value, assertion)
     XCTAssertEqual(result.value?.includedResourceIDs, [.mock_2])
+    XCTAssertNil(result.value?.includedPasskeyResourceIDs)
     // a passkey request never lists TOTP resources
     XCTAssertEqual(result.value?.includedTypeSlugs, [.v5Passkey])
   }
@@ -185,15 +186,81 @@ final class ResourcesControllerTests: FeaturesTestCase {
     _ = try await feature.filteredResourcesList(
       .init(
         sorting: .nameAlphabetically,
-        passkeyAssertion: .init(
-          relyingPartyID: "webauthn.io",
-          clientDataHash: Data(repeating: 0xCD, count: 32),
-          allowedCredentialIDs: .init()
+        passkeys: .signableOnly(
+          .init(
+            relyingPartyID: "webauthn.io",
+            clientDataHash: Data(repeating: 0xCD, count: 32),
+            allowedCredentialIDs: .init()
+          )
         )
       )
     )
 
     XCTAssertEqual(result.value?.includedResourceIDs, Set<Resource.ID>())
+  }
+
+  func test_filteredResourcesList_listsOnlyPasskeysAbleToSign_forPasswordsWithPasskeys() async throws {
+    let result: UnsafeSendable<ResourcesDatabaseFilter> = .init()
+    patch(
+      \ResourcesListFetchDatabaseOperation.execute,
+      with: { (input) async throws in
+        result.value = input
+        return .testResources
+      }
+    )
+    patch(
+      \PasskeyCredentials.matching,
+      with: always(
+        [
+          .init(
+            resourceID: .mock_2,
+            name: "webauthn.io",
+            passkey: .init(
+              relyingPartyID: "webauthn.io",
+              credentialID: Data([0x01, 0x02]),
+              userHandle: Data([0xFB, 0xFF]),
+              userName: "demo1"
+            )
+          )
+        ]
+      )
+    )
+
+    let feature: ResourcesController = try testedInstance()
+
+    _ = try await feature.filteredResourcesList(
+      .init(
+        sorting: .nameAlphabetically,
+        passkeys: .signableWithOtherResources(
+          .init(
+            relyingPartyID: "webauthn.io",
+            clientDataHash: Data(repeating: 0xCD, count: 32),
+            allowedCredentialIDs: .init()
+          )
+        )
+      )
+    )
+
+    // passwords are listed as without a passkey sign in, passkeys are limited to the ones able to sign it
+    XCTAssertNil(result.value?.includedResourceIDs)
+    XCTAssertEqual(result.value?.includedPasskeyResourceIDs, [.mock_2])
+  }
+
+  func test_filteredResourcesList_doesNotLimitPasskeyResourceIDs_withoutPasskeySignIn() async throws {
+    let result: UnsafeSendable<ResourcesDatabaseFilter> = .init()
+    patch(
+      \ResourcesListFetchDatabaseOperation.execute,
+      with: { (input) async throws in
+        result.value = input
+        return .testResources
+      }
+    )
+
+    let feature: ResourcesController = try testedInstance()
+
+    _ = try await feature.filteredResourcesList(testFilter)
+
+    XCTAssertNil(result.value?.includedPasskeyResourceIDs)
   }
 
   func test_filteredResourcesList_doesNotLimitResourceIDs_withoutPasskeySignIn() async throws {
@@ -212,6 +279,28 @@ final class ResourcesControllerTests: FeaturesTestCase {
 
     XCTAssertNotNil(result.value)
     XCTAssertNil(result.value?.includedResourceIDs)
+  }
+
+  func test_listedTypes_listsOnlyTOTP_whenOTPOnlyAndPasskeysWithOtherResourcesAreSet() {
+    XCTAssertEqual(
+      ResourceSpecification.Slug.listedTypes(otpOnly: true, passkeys: .signableWithOtherResources(listedAssertion)),
+      ResourceSpecification.Slug.allTOTPTypes
+    )
+  }
+
+  func test_listedTypes_listsOnlyPasskeys_whenOTPOnlyAndOnlyPasskeysAreSet() {
+    XCTAssertEqual(
+      ResourceSpecification.Slug.listedTypes(otpOnly: true, passkeys: .signableOnly(listedAssertion)),
+      [.v5Passkey]
+    )
+  }
+
+  func test_listedTypes_listsAllTypes_withPasskeysWithOtherResources_outsideExtension() {
+    // tests do not run in the extension, all types are listed there regardless of passkeys
+    XCTAssertEqual(
+      ResourceSpecification.Slug.listedTypes(otpOnly: false, passkeys: .signableWithOtherResources(listedAssertion)),
+      Set<ResourceSpecification.Slug>()
+    )
   }
 
   func test_filteredResourcesList_throws_onDatabaseError() async throws {
@@ -290,6 +379,12 @@ final class ResourcesControllerTests: FeaturesTestCase {
 private let testFilter: ResourcesFilter = .init(
   sorting: .nameAlphabetically,
   text: "test"
+)
+
+private let listedAssertion: PasskeyAssertionParameters = .init(
+  relyingPartyID: "webauthn.io",
+  clientDataHash: Data(repeating: 0xCD, count: 32),
+  allowedCredentialIDs: .init()
 )
 
 private let testDatabaseFilter: ResourcesDatabaseFilter = .init(

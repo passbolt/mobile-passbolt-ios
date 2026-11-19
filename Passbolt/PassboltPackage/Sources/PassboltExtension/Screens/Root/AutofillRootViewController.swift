@@ -89,7 +89,8 @@ extension AutofillRootViewController {
   }
 
   /// Passkey picked in the system sheet, signed without a selection screen.
-  /// None when Passbolt was picked without a passkey, the resources list limited to passkeys is shown then.
+  /// None when the picked passkey identity has no valid record identifier,
+  /// the resources list limited to passkeys is shown then.
   internal func pickedPasskeyAssertionRequest() -> PasskeyAssertionRequest? {
     guard
       let request: PasskeyAssertionRequest = self.passkeyAssertionRequest(),

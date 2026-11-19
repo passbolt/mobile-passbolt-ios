@@ -66,7 +66,7 @@ public final class ResourcesListViewController: ViewController {
 
     var baseFilter: ResourcesFilter = context.baseFilter
     baseFilter.otpOnly = baseFilter.otpOnly || context.callbacks.oneTimeCodeMode
-    baseFilter.passkeyAssertion = baseFilter.passkeyAssertion ?? context.callbacks.passkeyAssertion
+    baseFilter.passkeys = baseFilter.passkeys ?? context.callbacks.passkeys
     self.contentController = try features.instance(
       context: .init(
         baseFilter: baseFilter,
@@ -119,8 +119,8 @@ extension ResourcesListViewController {
     internal let backAction: (@Sendable () async throws -> Void)?
     /// Lists only TOTP resources, showing their one-time codes.
     internal let oneTimeCodeMode: Bool
-    /// Lists only passkeys able to sign the assertion, picked to sign in with them.
-    internal let passkeyAssertion: PasskeyAssertionParameters?
+    /// Passkeys listed for a waiting passkey sign in, picked to sign in with them.
+    internal let passkeys: PasskeyListing?
 
     public init(
       suggestionFilter: (@Sendable (ResourceListItemDSV) -> Bool)? = nil,
@@ -132,7 +132,7 @@ extension ResourcesListViewController {
       contextualMenuAction: (@Sendable (Resource.ID) async throws -> Void)? = .none,
       backAction: (@Sendable () async throws -> Void)?,
       oneTimeCodeMode: Bool = false,
-      passkeyAssertion: PasskeyAssertionParameters? = .none
+      passkeys: PasskeyListing? = .none
     ) {
       self.suggestionFilter = suggestionFilter
       self.onClose = onClose
@@ -143,7 +143,7 @@ extension ResourcesListViewController {
       self.contextualMenuAction = contextualMenuAction
       self.backAction = backAction
       self.oneTimeCodeMode = oneTimeCodeMode
-      self.passkeyAssertion = passkeyAssertion
+      self.passkeys = passkeys
     }
   }
 

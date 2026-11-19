@@ -239,6 +239,14 @@ extension ApplicationExtension {
     self.request.set(.passkey(passkeyRequest))
   }
 
+  /// Passkey sign in waiting while the credential list was requested, replaces the request set by
+  /// `requestSuggestions`. Passwords are listed together with passkeys able to sign in.
+  internal func requestPasswordOrPasskey(
+    _ assertionRequest: PasskeyAssertionRequest
+  ) {
+    self.request.set(.passwordOrPasskey(assertionRequest))
+  }
+
   internal func prepareCredentialList() {
     self.ui.prepareCredentialList()
   }
@@ -316,7 +324,8 @@ extension PasskeyAssertionRequest {
     )
   }
 
-  /// Passbolt picked in the system sheet without a specific passkey.
+  /// Passkey sign in waiting without a specific passkey picked, i.e. Passbolt picked in the passkey sheet
+  /// or the credential list opened from the keyboard on a page with passkey autofill.
   internal init(
     _ parameters: ASPasskeyCredentialRequestParameters
   ) {
