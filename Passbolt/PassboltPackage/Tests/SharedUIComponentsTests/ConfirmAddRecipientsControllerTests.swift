@@ -21,6 +21,7 @@
 // @since         v1.0
 //
 
+import Combine
 import CommonModels
 import Commons
 import FeatureScopes
@@ -93,14 +94,31 @@ final class ConfirmAddRecipientsControllerTests: FeaturesTestCase {
     )
   }
 
+  /// The lookup returns before the screen applies its answer, so waiting on the query alone races the list.
+  /// Subscribed before the action - updates are not replayed to late subscribers.
+  private func fulfill(
+    _ expectation: XCTestExpectation,
+    whenListOf tested: ConfirmAddRecipientsController,
+    shows users: Array<UserDetailsDSV>
+  ) -> AnyCancellable {
+    tested.viewState
+      .updatesPublisher
+      .first { (state: ConfirmAddRecipientsController.ViewState) -> Bool in state.users == users }
+      .sink { (_: ConfirmAddRecipientsController.ViewState) in expectation.fulfill() }
+  }
+
   /// The list is filled on open, so the operator sees who they can pick before typing anything.
   func test_init_fillsTheListWithoutAQuery() async throws {
     let opened: XCTestExpectation = .init(description: "the list is filled on open")
     self.recordQueries(fulfilling: [opened])
 
     let tested: ConfirmAddRecipientsController = try self.tested()
+    // The fill is applied after the mocked lookups hop back, so subscribing right after opening is in time.
+    let filled: XCTestExpectation = .init(description: "the list shows the match")
+    let subscription: AnyCancellable = self.fulfill(filled, whenListOf: tested, shows: [.mock_1])
 
-    await fulfillment(of: [opened], timeout: 1.0)
+    await fulfillment(of: [opened, filled], timeout: 1.0)
+    subscription.cancel()
     let users: Array<UserDetailsDSV> = await tested.viewState.current.users
     XCTAssertEqual(users, [.mock_1])
     XCTAssertEqual(self.queries.get(), [""], "Opening the screen asks for everything")
@@ -118,17 +136,19 @@ final class ConfirmAddRecipientsControllerTests: FeaturesTestCase {
 
     // A query nobody matches - the screen shows its empty state.
     self.matches.set(.init())
+    let emptied: XCTestExpectation = .init(description: "nothing matched, so the list is empty")
+    var subscription: AnyCancellable = self.fulfill(emptied, whenListOf: tested, shows: .init())
     tested.updateSearchText("nobody")
-    await fulfillment(of: [searched], timeout: 1.0)
-    let afterSearch: Array<UserDetailsDSV> = await tested.viewState.current.users
-    XCTAssertTrue(afterSearch.isEmpty, "Nothing matched, so the list is empty")
+    await fulfillment(of: [searched, emptied], timeout: 1.0)
+    subscription.cancel()
 
     self.matches.set([.mock_1])
+    let restored: XCTestExpectation = .init(description: "the full list is back")
+    subscription = self.fulfill(restored, whenListOf: tested, shows: [.mock_1])
     tested.updateSearchText("")
 
-    await fulfillment(of: [cleared], timeout: 1.0)
-    let afterClearing: Array<UserDetailsDSV> = await tested.viewState.current.users
-    XCTAssertEqual(afterClearing, [.mock_1], "The full list is back")
+    await fulfillment(of: [cleared, restored], timeout: 1.0)
+    subscription.cancel()
     XCTAssertEqual(self.queries.get(), ["", "nobody", ""], "The emptied field asked the database again")
   }
 
@@ -150,11 +170,16 @@ final class ConfirmAddRecipientsControllerTests: FeaturesTestCase {
   func test_search_excludesRecipientsAlreadyHoldingAccess() async throws {
     let opened: XCTestExpectation = .init(description: "the list is filled on open")
     self.recordQueries(fulfilling: [opened])
+    // A second match the filter keeps - an empty list is the initial state and would prove nothing.
+    self.matches.set([.mock_1, .mock_2])
 
     let tested: ConfirmAddRecipientsController = try self.tested(excludedUsers: [.mock_1])
+    let filled: XCTestExpectation = .init(description: "the list shows the remaining match")
+    let subscription: AnyCancellable = self.fulfill(filled, whenListOf: tested, shows: [.mock_2])
 
-    await fulfillment(of: [opened], timeout: 1.0)
+    await fulfillment(of: [opened, filled], timeout: 1.0)
+    subscription.cancel()
     let users: Array<UserDetailsDSV> = await tested.viewState.current.users
-    XCTAssertTrue(users.isEmpty, "The only match already holds access")
+    XCTAssertEqual(users, [.mock_2], "The match already holding access is not offered")
   }
 }

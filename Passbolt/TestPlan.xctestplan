@@ -72,6 +72,14 @@
       "parallelizable" : true,
       "target" : {
         "containerPath" : "container:PassboltPackage",
+        "identifier" : "SharedUIComponentsTests",
+        "name" : "SharedUIComponentsTests"
+      }
+    },
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:PassboltPackage",
         "identifier" : "LocalizationTests",
         "name" : "LocalizationTests"
       }

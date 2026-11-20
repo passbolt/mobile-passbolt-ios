@@ -746,9 +746,12 @@ extension ResourceEditPermissionConfirmationTests {
   func test_confirmedEdit_expandsAddedRecipients_beforeCheckingDrift() async throws {
     self.patchEditFlow()
     let expandedUsers: CriticalState<[User.ID]> = .init(.init())
+    // Shared when the screen opens; on confirm the added recipient still holds nothing on the resource.
     patch(
       \PermissionSnapshotService.forResource,
-      with: always(.mock_private)  // the added recipient holds nothing on the resource yet
+      with: { @Sendable (_: Resource.ID) -> PermissionSnapshot in
+        self.presentedContexts.get().isEmpty ? .mock_shared : .mock_private
+      }
     )
     patch(
       \PermissionSnapshotService.expanding,
@@ -1176,6 +1179,8 @@ extension Resource {
     )
     resource.meta.name = .string("Mock_shared_passkey")
     resource.meta.rp_id = .string("webauthn.io")
+    resource.secret.rp_id = .string("webauthn.io")
+    resource.secret.credential_id = .string("credential")
     return resource
   }
 

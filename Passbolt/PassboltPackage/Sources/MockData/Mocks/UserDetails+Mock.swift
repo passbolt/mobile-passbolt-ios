@@ -35,4 +35,14 @@ extension UserDetailsDSV {
     avatarImageURL: .mock_apple,
     isSuspended: false
   )
+
+  public static let mock_2: Self = .init(
+    id: .mock_2,
+    username: "mock_2",
+    firstName: "mock",
+    lastName: "2",
+    fingerprint: "MOCK_2",
+    avatarImageURL: .mock_apple,
+    isSuspended: false
+  )
 }

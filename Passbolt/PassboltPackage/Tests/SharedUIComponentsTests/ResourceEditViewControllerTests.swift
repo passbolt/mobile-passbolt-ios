@@ -42,6 +42,14 @@ final class ResourceEditViewControllerTests: FeaturesTestCase {
     successCalledWithResource = nil
     formSendCalled = false
 
+    // The edit decides who holds the resource relative to the signed in account.
+    set(
+      SessionScope.self,
+      context: .init(
+        account: .mock_ada,
+        configuration: .mock_default
+      )
+    )
     set(
       ResourceEditScope.self,
       context: .init(
@@ -368,11 +376,13 @@ final class ResourceEditViewControllerTests: FeaturesTestCase {
       with: always(.init(defaultResourceTypes: .v5, allowV4ToV5Upgrade: true))
     )
     let v5Type: ResourceType = .init(id: .mock_4, slug: .v5DefaultWithTOTP)
-    let v5Resource: Resource = .init(
+    var v5Resource: Resource = .init(
       id: .mock_1,
       type: v5Type,
       modified: .init(rawValue: 0)
     )
+    // Only a resource with its secret can be edited.
+    v5Resource.secret.password = .string("password")
     let context: ResourceEditViewController.Context = patchV4ResourceWithAvailableTypes(
       v5Resource,
       availableTypes: [v5Type]
