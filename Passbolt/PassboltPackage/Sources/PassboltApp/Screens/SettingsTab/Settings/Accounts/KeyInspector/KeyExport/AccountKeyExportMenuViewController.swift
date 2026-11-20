@@ -119,7 +119,7 @@ extension AccountKeyExportMenuViewController {
       )
     }
     catch {
-      error.logged()
+      error.consume(context: "Failed to export public key")
     }
   }
 }

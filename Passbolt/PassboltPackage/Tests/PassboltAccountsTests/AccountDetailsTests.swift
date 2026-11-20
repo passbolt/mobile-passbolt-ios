@@ -117,10 +117,81 @@ final class AccountDetailsTests: FeaturesTestCase {
   func test_keyDetails_succeeds_whenFetchingDataSucceeds() async {
     patch(
       \UserDetailsFetchNetworkOperation.execute,
-      with: always(.mock_ada)
+      with: always(.mock_ada_matchingAccount)
+    )
+    patch(
+      \PGP.verifyPublicKeyFingerprint,
+      with: { _, _ in .success(true) }
     )
 
-    await withInstance(returns: .mock_ada) { (feature: AccountDetails) in
+    await withInstance(returns: .mock_ada_matchingAccount) { (feature: AccountDetails) in
+      try await feature.keyDetails()
+    }
+  }
+
+  func test_keyDetails_verifiesServerKey_againstAccountFingerprint() async throws {
+    patch(
+      \UserDetailsFetchNetworkOperation.execute,
+      with: always(.mock_ada_matchingAccount)
+    )
+    let verified: CriticalState<(ArmoredPGPPublicKey, Fingerprint)?> = .init(.none)
+    patch(
+      \PGP.verifyPublicKeyFingerprint,
+      with: { (publicKey: ArmoredPGPPublicKey, fingerprint: Fingerprint) -> Result<Bool, Error> in
+        verified.set((publicKey, fingerprint))
+        return .success(true)
+      }
+    )
+
+    let feature: AccountDetails = try self.testedInstance()
+    _ = try await feature.keyDetails()
+
+    XCTAssertEqual(verified.get()?.0, PGPKeyDetails.mock_ada_matchingAccount.publicKey)
+    XCTAssertEqual(verified.get()?.1, Account.mock_ada.fingerprint)
+  }
+
+  func test_keyDetails_succeeds_whenFingerprintFieldDiffersOnlyInCase() async {
+    patch(
+      \UserDetailsFetchNetworkOperation.execute,
+      with: always(.mock_ada_lowercasedFingerprintField)
+    )
+    patch(
+      \PGP.verifyPublicKeyFingerprint,
+      with: { _, _ in .success(true) }
+    )
+
+    await withInstance(returns: .mock_ada_lowercasedFingerprintField) { (feature: AccountDetails) in
+      try await feature.keyDetails()
+    }
+  }
+
+  func test_keyDetails_throws_whenServerKeyDoesNotMatchAccountFingerprint() async {
+    patch(
+      \UserDetailsFetchNetworkOperation.execute,
+      with: always(.mock_ada_matchingAccount)
+    )
+    patch(
+      \PGP.verifyPublicKeyFingerprint,
+      with: { _, _ in .success(false) }
+    )
+
+    await withInstance(throws: InvalidUserPublicKey.self) { (feature: AccountDetails) in
+      try await feature.keyDetails()
+    }
+  }
+
+  func test_keyDetails_throws_whenFingerprintFieldDoesNotMatchAccountFingerprint() async {
+    // the key itself matches, only the displayed fingerprint field differs
+    patch(
+      \UserDetailsFetchNetworkOperation.execute,
+      with: always(.mock_ada_otherFingerprintField)
+    )
+    patch(
+      \PGP.verifyPublicKeyFingerprint,
+      with: { _, _ in .success(true) }
+    )
+
+    await withInstance(throws: InvalidUserPublicKey.self) { (feature: AccountDetails) in
       try await feature.keyDetails()
     }
   }
@@ -218,4 +289,63 @@ final class AccountDetailsTests: FeaturesTestCase {
       try await feature.updateProfile()
     }
   }
+}
+
+// swift-format-ignore: AlwaysUseLowerCamelCase
+extension PGPKeyDetails {
+
+  /// Key details with the fingerprint of `Account.mock_ada`.
+  fileprivate static let mock_ada_matchingAccount: Self = .init(
+    publicKey: PGPKeyDetails.mock_ada.publicKey,
+    userID: PGPKeyDetails.mock_ada.userID,
+    fingerprint: Account.mock_ada.fingerprint,
+    length: PGPKeyDetails.mock_ada.length,
+    algorithm: PGPKeyDetails.mock_ada.algorithm,
+    created: PGPKeyDetails.mock_ada.created,
+    expires: PGPKeyDetails.mock_ada.expires
+  )
+
+  /// Key details with the fingerprint of `Account.mock_ada` in lowercase.
+  fileprivate static let mock_ada_lowercasedFingerprintField: Self = .init(
+    publicKey: PGPKeyDetails.mock_ada.publicKey,
+    userID: PGPKeyDetails.mock_ada.userID,
+    fingerprint: .init(rawValue: Account.mock_ada.fingerprint.rawValue.lowercased()),
+    length: PGPKeyDetails.mock_ada.length,
+    algorithm: PGPKeyDetails.mock_ada.algorithm,
+    created: PGPKeyDetails.mock_ada.created,
+    expires: PGPKeyDetails.mock_ada.expires
+  )
+
+  /// Key details with a fingerprint field different from `Account.mock_ada`.
+  fileprivate static let mock_ada_otherFingerprintField: Self = .init(
+    publicKey: PGPKeyDetails.mock_ada.publicKey,
+    userID: PGPKeyDetails.mock_ada.userID,
+    fingerprint: "OTHER_FINGERPRINT",
+    length: PGPKeyDetails.mock_ada.length,
+    algorithm: PGPKeyDetails.mock_ada.algorithm,
+    created: PGPKeyDetails.mock_ada.created,
+    expires: PGPKeyDetails.mock_ada.expires
+  )
+}
+
+// swift-format-ignore: AlwaysUseLowerCamelCase
+extension UserDTO {
+
+  fileprivate static let mock_ada_matchingAccount: Self = {
+    var user: UserDTO = .mock_ada
+    user.key = .mock_ada_matchingAccount
+    return user
+  }()
+
+  fileprivate static let mock_ada_lowercasedFingerprintField: Self = {
+    var user: UserDTO = .mock_ada
+    user.key = .mock_ada_lowercasedFingerprintField
+    return user
+  }()
+
+  fileprivate static let mock_ada_otherFingerprintField: Self = {
+    var user: UserDTO = .mock_ada
+    user.key = .mock_ada_otherFingerprintField
+    return user
+  }()
 }

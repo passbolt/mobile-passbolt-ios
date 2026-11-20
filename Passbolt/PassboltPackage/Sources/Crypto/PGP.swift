@@ -514,7 +514,7 @@ extension PGP {
 
       do {
         let extractedFingerprint: Fingerprint = try extractFingerprint(publicKey: publicKey)
-        return .success(extractedFingerprint.rawValue.uppercased() == fingerprint.rawValue.uppercased())
+        return .success(extractedFingerprint.matches(fingerprint))
       }
       catch {
         return .failure(

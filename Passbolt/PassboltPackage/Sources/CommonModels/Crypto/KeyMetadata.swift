@@ -73,5 +73,15 @@ extension PGPKeyDetails: Equatable {}
 public enum FingerprintTag {}
 public typealias Fingerprint = Tagged<String, FingerprintTag>
 
+extension Fingerprint {
+
+  /// Fingerprints are hexadecimal, letter case carries no meaning.
+  public func matches(
+    _ other: Fingerprint
+  ) -> Bool {
+    self.rawValue.uppercased() == other.rawValue.uppercased()
+  }
+}
+
 public enum KeyAlgorithmTag {}
 public typealias KeyAlgorithm = Tagged<String, KeyAlgorithmTag>

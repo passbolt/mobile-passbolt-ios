@@ -306,7 +306,7 @@ extension AccountImport {
           .pushing(.message("Cannot compute fingerprint of the transferred private key"))
       }
 
-      guard computedFingerprint.rawValue.uppercased() == account.fingerprint.rawValue.uppercased()
+      guard computedFingerprint.matches(account.fingerprint)
       else {
         Diagnostics.logger.info("...fingerprint does not match the private key!")
         let error: Error =

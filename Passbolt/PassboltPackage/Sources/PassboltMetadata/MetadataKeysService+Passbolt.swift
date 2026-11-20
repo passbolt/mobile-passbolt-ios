@@ -180,7 +180,7 @@ extension MetadataKeysService {
           try pgp.extractPublicKey(privateKey.data.armoredKey, .empty).get()
         let derivedFingerprint: Fingerprint = try pgp.extractFingerprint(derivedPublicKey).get()
 
-        guard derivedFingerprint.rawValue.uppercased() == publicKeyFingerprint.rawValue.uppercased()
+        guard derivedFingerprint.matches(publicKeyFingerprint)
         else {
           throw
             PGPFingerprintMismatch
@@ -478,11 +478,7 @@ extension MetadataKeysService {
     ) async -> Bool {
       do {
         let userPublicKey: ArmoredPGPPublicKey = try await currentUserPublicKey()
-        let currentUserFingerprint: String =
-          try pgp.extractFingerprint(userPublicKey)
-          .get()
-          .rawValue
-          .uppercased()
+        let currentUserFingerprint: Fingerprint = try pgp.extractFingerprint(userPublicKey).get()
 
         for privateKey in privateKeys {
           guard let signature: PGP.Signature = privateKey.signature else {
@@ -491,7 +487,7 @@ extension MetadataKeysService {
 
           // Match on the primary fingerprint, not the issuer: a subkey signature's `fingerprint` is
           // the subkey's and would never equal the user's primary fingerprint.
-          if signature.primaryFingerprint.rawValue.uppercased() == currentUserFingerprint {
+          if signature.primaryFingerprint.matches(currentUserFingerprint) {
             Diagnostics.logger.debug("Found valid signature from current user.")
             return true
           }
@@ -519,7 +515,7 @@ extension MetadataKeysService {
     @Sendable func trustKey(expected: Fingerprint) async throws {
       guard let metadataKey: CachedKeys = activeMetadataKey() else { return }
 
-      guard metadataKey.fingerprint.rawValue.uppercased() == expected.rawValue.uppercased()
+      guard metadataKey.fingerprint.matches(expected)
       else {
         Diagnostics.logger.warning("Metadata key fingerprint does not match the expected value.")
         throw
@@ -778,7 +774,7 @@ private struct CachedKeys: Identifiable, Sendable {
 
   /// `false` when the server declares a fingerprint the key material does not carry.
   fileprivate var fingerprintMatchesDeclaration: Bool {
-    fingerprint.rawValue.uppercased() == declaredFingerprint.rawValue.uppercased()
+    fingerprint.matches(declaredFingerprint)
   }
 
   fileprivate init(

@@ -22,6 +22,7 @@
 //
 
 import Accounts
+import Crypto
 import FeatureScopes
 import NetworkOperations
 import OSFeatures
@@ -41,6 +42,7 @@ extension AccountDetails {
     let accountData: AccountData = try features.instance()
     let userDetailsFetchNetworkOperation: UserDetailsFetchNetworkOperation = try features.instance()
     let mediaDownloadNetworkOperation: MediaDownloadNetworkOperation = try features.instance()
+    let pgp: PGP = features.instance()
 
     @Sendable nonisolated func profile() throws -> AccountWithProfile {
       try AccountWithProfile(
@@ -105,15 +107,29 @@ extension AccountDetails {
     @Sendable nonisolated func keyDetails() async throws -> PGPKeyDetails {
       // this could be unified with profile update action
       // to avoid additional network request
-      let key: PGPKeyDetails? = try await userDetailsCache.value.key
-      if let key {
-        return key
-      }
+      guard let key: PGPKeyDetails = try await userDetailsCache.value.key
       else {
         throw
           AccountDataMissing
           .error("Account key missing")
       }
+
+      // both the key and the displayed fingerprint have to match the locally stored account
+      guard
+        key.fingerprint.matches(account.fingerprint),
+        try pgp.verifyPublicKeyFingerprint(key.publicKey, account.fingerprint).get()
+      else {
+        Diagnostics.logger.warning(
+          "Public key of the current account does not match the account fingerprint."
+        )
+        throw
+          InvalidUserPublicKey
+          .error()
+          .recording(account.fingerprint, for: "accountFingerprint")
+          .recording(key.fingerprint, for: "serverFingerprint")
+      }
+
+      return key
     }
 
     @Sendable nonisolated func role() async throws -> String? {
