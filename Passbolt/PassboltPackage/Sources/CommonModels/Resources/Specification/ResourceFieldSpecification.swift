@@ -83,6 +83,10 @@ public struct ResourceFieldSpecification {
         return .hidden
       case .stringEnum where path.isPasskeyHiddenField:
         return .hidden
+      case .int where path.isPasskeyHiddenField:
+        return .hidden
+      case .structure where path.isPasskeyHiddenField:
+        return .hidden
       case .string where path.isPasskeyMetaReadOnlyField:
         return .readOnlyText(
           name: name.displayable
@@ -579,18 +583,20 @@ extension ResourceFieldName {
 extension WritableKeyPath where Root == Resource, Value == JSON {
 
   fileprivate var isPasskeyHiddenField: Bool {
-    self == \.secret.private_key
+    self == \.secret.resource_type_slug
+      || self == \.secret.private_key
       || self == \.secret.algorithm
       || self == \.secret.rp_id
       || self == \.secret.credential_id
-      || self == \.secret.hmac_secret
+      || self == \.secret.hmac_credentials
+      || self == \.secret.hmac_credentials.algorithm
+      || self == \.secret.hmac_credentials.cred_with_uv
+      || self == \.secret.hmac_credentials.cred_without_uv
   }
 
   fileprivate var isPasskeyMetaReadOnlyField: Bool {
     self == \.meta.rp_id
-      || self == \.meta.rp_name
       || self == \.meta.credential_id
       || self == \.meta.user_handle
-      || self == \.meta.user_display_name
   }
 }

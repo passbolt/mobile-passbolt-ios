@@ -43232,17 +43232,6 @@
         }
       }
     },
-    "resource.edit.field.user_display_name.label" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Display name"
-          }
-        }
-      }
-    },
     "resource.edit.field.username.label" : {
       "extractionState" : "manual",
       "localizations" : {

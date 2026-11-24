@@ -393,8 +393,31 @@ extension ResourceType {
         try fieldSpecification.validate(resource.secret[dynamicMember: fieldSpecification.specificationName.rawValue])
       }
       if self.specification.slug == .v5Passkey {
+        try self.validatePasskeyAlgorithmIsInteger(resource)
         try self.validatePasskeySecretMatchesMetadata(resource)
       }  // else no cross field rules
+    }
+  }
+
+  /// Passkey algorithm has to be a JSON integer, the shared int rule also accepts numeric strings and floats.
+  private func validatePasskeyAlgorithmIsInteger(
+    _ resource: Resource
+  ) throws {
+    guard case .integer = resource.secret.algorithm
+    else {
+      guard let fieldSpecification: ResourceFieldSpecification = self.fieldSpecification(for: \.secret.algorithm)
+      else {
+        throw
+          InvalidInputData
+          .error(message: "Passkey algorithm is not an integer")
+      }
+      throw
+        InvalidResourceField
+        .type(
+          specification: fieldSpecification,
+          path: \.secret.algorithm,
+          value: resource.secret.algorithm
+        )
     }
   }
 

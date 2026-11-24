@@ -300,8 +300,6 @@ extension ResourceDTO: Decodable {
       resource.meta.rp_id = metadataJSON.rp_id
       resource.meta.credential_id = metadataJSON.credential_id
       resource.meta.user_handle = metadataJSON.user_handle
-      resource.meta.rp_name = metadataJSON.rp_name
-      resource.meta.user_display_name = metadataJSON.user_display_name
     }  // else no type specific metadata
 
     do {

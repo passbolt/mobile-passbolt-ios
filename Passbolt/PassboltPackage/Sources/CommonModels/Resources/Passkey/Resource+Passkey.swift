@@ -63,9 +63,11 @@ extension Resource {
 
   /// PKCS#8 DER of the ES256 private key, nil if the secret is not fetched or is invalid.
   public var passkeyPrivateKey: Data? {
+    // JSON integer only, a numeric string or a float is not a valid algorithm
     guard
       self.isPasskey,
-      self.secret.algorithm.stringValue == PasskeyCredential.es256AlgorithmName,
+      case .integer(let algorithmIdentifier) = self.secret.algorithm,
+      PasskeyCredential.Algorithm(rawValue: algorithmIdentifier) == .es256,
       let privateKeyString: String = self.secret.private_key.stringValue
     else { return nil }
     return .init(base64URLEncoded: privateKeyString)

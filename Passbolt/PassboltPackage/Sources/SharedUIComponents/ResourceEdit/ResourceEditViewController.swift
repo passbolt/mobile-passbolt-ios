@@ -1309,10 +1309,8 @@ extension ResourceEditViewController {
     resource[keyPath: \.meta.username] = .string("ada@passbolt.com")
     resource[keyPath: \.meta.uris.0] = .string("https://passbolt.com")
     resource[keyPath: \.meta.rp_id] = .string("passbolt.com")
-    resource[keyPath: \.meta.rp_name] = .string("Passbolt")
     resource[keyPath: \.meta.credential_id] = .string("KEbWNCc7NgaYnUyrNeFGX9_3Y-8oJ3KwzjnaiD1d1OQ")
     resource[keyPath: \.meta.user_handle] = .string("YWRhQHBhc3Nib2x0LmNvbQ")
-    resource[keyPath: \.meta.user_display_name] = .string("Ada Lovelace")
     return resource
   }
 

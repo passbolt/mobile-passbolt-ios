@@ -25,9 +25,6 @@
 /// Binary values are stored as base64url without padding.
 public struct PasskeyCredential: Sendable, Equatable {
 
-  /// Name of the only supported key algorithm, ECDSA P-256 with SHA-256.
-  public static let es256AlgorithmName: String = "ES256"
-
   /// Relying party ID (domain) the credential is scoped to.
   public let relyingPartyID: String
   /// Credential ID assigned at registration.
@@ -48,5 +45,22 @@ public struct PasskeyCredential: Sendable, Equatable {
     self.credentialID = credentialID
     self.userHandle = userHandle
     self.userName = userName
+  }
+}
+
+extension PasskeyCredential {
+
+  /// Supported key algorithms, raw values are COSE identifiers.
+  public enum Algorithm: Int, Sendable, CaseIterable {
+
+    /// ECDSA P-256 with SHA-256.
+    case es256 = -7
+  }
+
+  /// Supported PRF credentials algorithms.
+  public enum HMACAlgorithm: String, Sendable, CaseIterable {
+
+    /// HMAC with SHA-256.
+    case hmacSHA256 = "hmac-sha256"
   }
 }

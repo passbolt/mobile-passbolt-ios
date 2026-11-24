@@ -127,10 +127,11 @@ extension PasskeyCredentials {
       resourceEditForm.update(\.meta.rp_id, to: parameters.relyingPartyID)
       resourceEditForm.update(\.meta.credential_id, to: credentialID)
       resourceEditForm.update(\.meta.user_handle, to: parameters.userHandle.base64URLEncodedString())
+      resourceEditForm.update(\.secret.resource_type_slug, to: ResourceSpecification.Slug.v5Passkey)
       resourceEditForm.update(\.secret.rp_id, to: parameters.relyingPartyID)
       resourceEditForm.update(\.secret.credential_id, to: credentialID)
       resourceEditForm.update(\.secret.private_key, to: registration.privateKey.base64URLEncodedString())
-      resourceEditForm.update(\.secret.algorithm, to: PasskeyCredential.es256AlgorithmName)
+      resourceEditForm.update(\.secret.algorithm, to: PasskeyCredential.Algorithm.es256.rawValue)
 
       let resource: Resource = try await resourceEditForm.sendForm()
       guard let resourceID: Resource.ID = resource.id

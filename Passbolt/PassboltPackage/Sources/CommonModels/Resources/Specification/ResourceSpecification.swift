@@ -295,16 +295,22 @@ extension ResourceSpecification {
         .metaPasskeyRelyingPartyID,
         .metaPasskeyCredentialID,
         .metaPasskeyUserHandle,
-        .metaPasskeyRelyingPartyName,
-        .metaPasskeyUserDisplayName,
       ],
       secretFields: [
+        .init(
+          path: \.secret.resource_type_slug,
+          name: .resourceTypeSlug,
+          content: .stringEnum(values: [Slug.v5Passkey.rawValue]),
+          required: true,
+          encrypted: true
+        ),
         .init(
           path: \.secret.private_key,
           name: .passkeyPrivateKey,
           content: .string(
-            minLength: 1,
-            maxLength: ResourceFieldSpecification.maxPasskeyPrivateKeyLength
+            minLength: ResourceFieldSpecification.minPasskeyPrivateKeyLength,
+            maxLength: ResourceFieldSpecification.maxPasskeyPrivateKeyLength,
+            validators: [.base64URL]
           ),
           required: true,
           encrypted: true
@@ -312,13 +318,16 @@ extension ResourceSpecification {
         .init(
           path: \.secret.algorithm,
           name: .passkeyAlgorithm,
-          content: .stringEnum(values: [PasskeyCredential.es256AlgorithmName]),
+          content: .int(
+            min: PasskeyCredential.Algorithm.es256.rawValue,
+            max: PasskeyCredential.Algorithm.es256.rawValue
+          ),
           required: true,
           encrypted: true
         ),
         .secretPasskeyRelyingPartyID,
         .secretPasskeyCredentialID,
-        .secretPasskeyHMACSecret,
+        .secretPasskeyHMACCredentials,
       ]
     )
   }
@@ -452,7 +461,8 @@ extension ResourceFieldSpecification {
       name: .passkeyRelyingPartyID,
       content: .string(
         minLength: 1,
-        maxLength: Self.maxPasskeyRelyingPartyIDLength
+        maxLength: Self.maxPasskeyRelyingPartyIDLength,
+        validators: [.host]
       ),
       required: true,
       encrypted: false
@@ -466,7 +476,8 @@ extension ResourceFieldSpecification {
       name: .passkeyRelyingPartyID,
       content: .string(
         minLength: 1,
-        maxLength: Self.maxPasskeyRelyingPartyIDLength
+        maxLength: Self.maxPasskeyRelyingPartyIDLength,
+        validators: [.host]
       ),
       required: true,
       encrypted: true
@@ -479,23 +490,52 @@ extension ResourceFieldSpecification {
       path: \.secret.credential_id,
       name: .passkeyCredentialID,
       content: .string(
-        minLength: 1,
-        maxLength: Self.maxPasskeyCredentialIDLength
+        minLength: Self.minPasskeyCredentialIDLength,
+        maxLength: Self.maxPasskeyCredentialIDLength,
+        validators: [.base64URL]
       ),
       required: true,
       encrypted: true
     )
   }
 
-  /// PRF extension secret, 32 bytes as base64url without padding.
-  fileprivate static var secretPasskeyHMACSecret: Self {
+  /// PRF extension secrets, 32 bytes each as base64url without padding.
+  /// One is used for requests with user verification, the other for requests without it.
+  fileprivate static var secretPasskeyHMACCredentials: Self {
     .init(
-      path: \.secret.hmac_secret,
-      name: .passkeyHMACSecret,
-      content: .string(
-        minLength: Self.passkeyHMACSecretLength,
-        maxLength: Self.passkeyHMACSecretLength
-      ),
+      path: \.secret.hmac_credentials,
+      name: .passkeyHMACCredentials,
+      content: .structure([
+        .init(
+          path: \.secret.hmac_credentials.algorithm,
+          name: .passkeyHMACAlgorithm,
+          content: .stringEnum(values: PasskeyCredential.HMACAlgorithm.allCases.map(\.rawValue)),
+          required: true,
+          encrypted: true
+        ),
+        .init(
+          path: \.secret.hmac_credentials.cred_with_uv,
+          name: .passkeyHMACCredentialWithUserVerification,
+          content: .string(
+            minLength: Self.passkeyHMACCredentialLength,
+            maxLength: Self.passkeyHMACCredentialLength,
+            validators: [.base64URL]
+          ),
+          required: true,
+          encrypted: true
+        ),
+        .init(
+          path: \.secret.hmac_credentials.cred_without_uv,
+          name: .passkeyHMACCredentialWithoutUserVerification,
+          content: .string(
+            minLength: Self.passkeyHMACCredentialLength,
+            maxLength: Self.passkeyHMACCredentialLength,
+            validators: [.base64URL]
+          ),
+          required: true,
+          encrypted: true
+        ),
+      ]),
       required: false,
       encrypted: true
     )
@@ -506,8 +546,9 @@ extension ResourceFieldSpecification {
       path: \.meta.credential_id,
       name: .passkeyCredentialID,
       content: .string(
-        minLength: 1,
-        maxLength: Self.maxPasskeyCredentialIDLength
+        minLength: Self.minPasskeyCredentialIDLength,
+        maxLength: Self.maxPasskeyCredentialIDLength,
+        validators: [.base64URL]
       ),
       required: true,
       encrypted: false
@@ -519,36 +560,11 @@ extension ResourceFieldSpecification {
       path: \.meta.user_handle,
       name: .passkeyUserHandle,
       content: .string(
-        minLength: 1,
-        maxLength: Self.maxPasskeyUserHandleLength
+        minLength: Self.minPasskeyUserHandleLength,
+        maxLength: Self.maxPasskeyUserHandleLength,
+        validators: [.base64URL]
       ),
       required: true,
-      encrypted: false
-    )
-  }
-
-  fileprivate static var metaPasskeyRelyingPartyName: Self {
-    .init(
-      path: \.meta.rp_name,
-      name: .passkeyRelyingPartyName,
-      content: .string(
-        minLength: .none,
-        maxLength: Self.maxNameLength
-      ),
-      required: false,
-      encrypted: false
-    )
-  }
-
-  fileprivate static var metaPasskeyUserDisplayName: Self {
-    .init(
-      path: \.meta.user_display_name,
-      name: .passkeyUserDisplayName,
-      content: .string(
-        minLength: .none,
-        maxLength: Self.maxNameLength
-      ),
-      required: false,
       encrypted: false
     )
   }
@@ -596,11 +612,14 @@ extension ResourceFieldSpecification {
   internal static let maxCustomFieldsCount: Int = 128
   internal static let maxURIsCount: Int = 20
   // Limits of the `v5-passkey` resource type definition. Binary values are base64url without padding:
-  // credential ID up to 1023 bytes (1364 characters), user handle up to 64 bytes (86 characters).
+  // credential ID 16 to 1023 bytes (22 to 1364 characters), user handle 1 to 64 bytes (2 to 86 characters).
   internal static let maxPasskeyRelyingPartyIDLength: Int = 253
+  internal static let minPasskeyCredentialIDLength: Int = 22
   internal static let maxPasskeyCredentialIDLength: Int = 1364
+  internal static let minPasskeyUserHandleLength: Int = 2
   internal static let maxPasskeyUserHandleLength: Int = 86
-  internal static let maxPasskeyPrivateKeyLength: Int = 4096
-  // PRF `hmac_secret` is exactly 32 bytes (43 characters)
-  internal static let passkeyHMACSecretLength: Int = 43
+  internal static let minPasskeyPrivateKeyLength: Int = 90
+  internal static let maxPasskeyPrivateKeyLength: Int = 256
+  // PRF credentials are exactly 32 bytes (43 characters)
+  internal static let passkeyHMACCredentialLength: Int = 43
 }

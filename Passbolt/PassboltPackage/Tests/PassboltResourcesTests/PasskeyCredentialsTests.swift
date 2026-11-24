@@ -313,6 +313,8 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
     // secret copies have to equal the metadata, validation rejects the resource otherwise
     XCTAssertEqual(stored.secret.rp_id, stored.meta.rp_id)
     XCTAssertEqual(stored.secret.credential_id, stored.meta.credential_id)
+    XCTAssertEqual(stored.secret.resource_type_slug, .string("v5-passkey"))
+    XCTAssertEqual(stored.secret.algorithm, .integer(-7))
     let privateKey: Data = try XCTUnwrap(stored.passkeyPrivateKey)
     XCTAssertNoThrow(try P256.Signing.PrivateKey(derRepresentation: privateKey))
     // the same validation runs when the form is sent
@@ -702,9 +704,10 @@ private func withSecret(
   privateKey: P256.Signing.PrivateKey
 ) -> Resource {
   var resource: Resource = resource
+  resource.secret.resource_type_slug = .string(ResourceSpecification.Slug.v5Passkey.rawValue)
   resource.secret.rp_id = resource.meta.rp_id
   resource.secret.credential_id = resource.meta.credential_id
   resource.secret.private_key = .string(privateKey.derRepresentation.base64URLEncodedString())
-  resource.secret.algorithm = .string(PasskeyCredential.es256AlgorithmName)
+  resource.secret.algorithm = .integer(PasskeyCredential.Algorithm.es256.rawValue)
   return resource
 }

@@ -61,10 +61,7 @@ extension FieldValidator where Value == String {
   public static var base32: FieldValidator<String> {
     .init(
       rule: { value in
-        let base32CharacterSet: CharacterSet = .init(
-          charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567="
-        )
-        if value.uppercased().rangeOfCharacter(from: base32CharacterSet.inverted) != nil {
+        if value.uppercased().rangeOfCharacter(from: CharacterSet.base32.inverted) != nil {
           throw ValidationError.error(
             "Value is not valid base32 encoded string"
           )
@@ -72,4 +69,56 @@ extension FieldValidator where Value == String {
       }
     )
   }
+
+  /// Base64url (RFC 4648 §5) without padding.
+  /// Stored, not computed: validators compare by identity, a new instance would break specification equality.
+  public static let base64URL: FieldValidator<String> = .init(
+    rule: { (value: String) throws -> Void in
+      // a single trailing character carries less than one byte, no valid encoding ends like that
+      if value.rangeOfCharacter(from: CharacterSet.base64URL.inverted) != nil || value.count % 4 == 1 {
+        throw ValidationError.error(
+          "Value is not valid base64url encoded string without padding"
+        )
+      }
+    }
+  )
+
+  /// Host name: dot separated labels of letters, digits and hyphens, 1 to 63 characters each,
+  /// not starting or ending with a hyphen.
+  /// Stored, not computed: validators compare by identity, a new instance would break specification equality.
+  public static let host: FieldValidator<String> = .init(
+    rule: { (value: String) throws -> Void in
+      let labels: Array<Substring> = value.split(separator: ".", omittingEmptySubsequences: false)
+      let isValid: Bool = labels.allSatisfy { (label: Substring) -> Bool in
+        !label.isEmpty
+          && label.count <= 63
+          && !label.hasPrefix("-")
+          && !label.hasSuffix("-")
+          && label.rangeOfCharacter(from: CharacterSet.hostLabel.inverted) == nil
+      }
+      if !isValid {
+        throw ValidationError.error(
+          "Value is not valid host name"
+        )
+      }
+    }
+  )
+}
+
+extension CharacterSet {
+
+  /// Base32 alphabet (RFC 4648 §6), uppercase, with padding.
+  fileprivate static let base32: CharacterSet = .init(
+    charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567="
+  )
+
+  /// Base64url alphabet (RFC 4648 §5), without padding.
+  fileprivate static let base64URL: CharacterSet = .init(
+    charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+  )
+
+  /// Characters allowed in a single host name label.
+  fileprivate static let hostLabel: CharacterSet = .init(
+    charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-"
+  )
 }
