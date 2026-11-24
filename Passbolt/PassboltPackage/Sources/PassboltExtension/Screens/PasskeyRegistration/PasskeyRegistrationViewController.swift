@@ -140,7 +140,8 @@ extension PasskeyRegistrationViewController {
           userName: self.context.userName,
           userHandle: self.context.userHandle,
           supportedAlgorithms: self.context.supportedAlgorithms,
-          excludedCredentialIDs: self.context.excludedCredentialIDs
+          excludedCredentialIDs: self.context.excludedCredentialIDs,
+          prf: self.context.prf
         )
       )
     }
@@ -156,7 +157,8 @@ extension PasskeyRegistrationViewController {
         relyingPartyID: self.context.relyingPartyID,
         clientDataHash: self.context.clientDataHash,
         credentialID: outcome.credentialID,
-        attestationObject: outcome.attestationObject
+        attestationObject: outcome.attestationObject,
+        prf: outcome.prf
       )
     )
   }

@@ -113,6 +113,35 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
     XCTAssertNil(resource.passkeyPrivateKey)
   }
 
+  func test_passkeyHMACCredentialWithUserVerification_returnsDecodedCredentialWithUserVerification() {
+    var resource: Resource = .init(type: self.resourceType)
+    resource.secret.hmac_credentials = validHMACCredentials
+
+    XCTAssertEqual(resource.passkeyHMACCredentialWithUserVerification, Data(repeating: 0x03, count: 32))
+  }
+
+  func test_passkeyHMACCredentialWithUserVerification_isNil_forOtherAlgorithm() {
+    var resource: Resource = .init(type: self.resourceType)
+    resource.secret.hmac_credentials = validHMACCredentials
+    resource.secret.hmac_credentials.algorithm = .string("hmac-sha512")
+
+    XCTAssertNil(resource.passkeyHMACCredentialWithUserVerification)
+  }
+
+  func test_passkeyHMACCredentialWithUserVerification_isNil_forOtherLength() {
+    var resource: Resource = .init(type: self.resourceType)
+    resource.secret.hmac_credentials = validHMACCredentials
+    resource.secret.hmac_credentials.cred_with_uv = .string(Data(repeating: 0x03, count: 31).base64URLEncodedString())
+
+    XCTAssertNil(resource.passkeyHMACCredentialWithUserVerification)
+  }
+
+  func test_passkeyHMACCredentialWithUserVerification_isNil_withoutHMACCredentials() {
+    let resource: Resource = .init(type: self.resourceType)
+
+    XCTAssertNil(resource.passkeyHMACCredentialWithUserVerification)
+  }
+
   func test_passkey_isNil_whenRequiredMetadataIsMissing() {
     let paths: Array<ResourceType.FieldPath> = [
       \.meta.rp_id,

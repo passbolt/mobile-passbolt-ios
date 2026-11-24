@@ -21,6 +21,8 @@
 // @since         v1.0
 //
 
+import CommonModels
+
 import struct Foundation.Data
 
 /// Signed passkey assertion returned to the relying party.
@@ -38,6 +40,8 @@ public struct PasskeyAssertionResult: Sendable, Equatable {
   public let authenticatorData: Data
   /// DER encoded ECDSA signature.
   public let signature: Data
+  /// PRF extension result, none when not requested or not available for the used passkey.
+  public let prfOutput: PasskeyPRFOutput?
 
   public init(
     relyingPartyID: String,
@@ -45,7 +49,8 @@ public struct PasskeyAssertionResult: Sendable, Equatable {
     clientDataHash: Data,
     credentialID: Data,
     authenticatorData: Data,
-    signature: Data
+    signature: Data,
+    prfOutput: PasskeyPRFOutput? = .none
   ) {
     self.relyingPartyID = relyingPartyID
     self.userHandle = userHandle
@@ -53,5 +58,6 @@ public struct PasskeyAssertionResult: Sendable, Equatable {
     self.credentialID = credentialID
     self.authenticatorData = authenticatorData
     self.signature = signature
+    self.prfOutput = prfOutput
   }
 }

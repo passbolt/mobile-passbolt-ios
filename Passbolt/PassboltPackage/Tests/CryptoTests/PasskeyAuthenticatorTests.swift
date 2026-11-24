@@ -21,6 +21,8 @@
 // @since         v1.0
 //
 
+import CommonModels
+import Commons
 import CryptoKit
 import XCTest
 
@@ -138,11 +140,30 @@ final class PasskeyAuthenticatorTests: XCTestCase {
 
     XCTAssertNotEqual(first.credentialID, second.credentialID)
     XCTAssertNotEqual(first.privateKey, second.privateKey)
+    XCTAssertNotEqual(first.hmacCredentials, second.hmacCredentials)
   }
 
-  func test_makeCredential_takesCredentialID_fromGenerator() {
+  func test_makeCredential_generatesTwoDistinctHMACCredentials_of32Bytes() {
+    let registration: PasskeyAuthenticator.Registration = PasskeyAuthenticator.makeCredential(
+      relyingPartyID: self.relyingPartyID,
+      using: &self.generator
+    )
+
+    XCTAssertEqual(registration.hmacCredentials.withUserVerification.count, 32)
+    XCTAssertEqual(registration.hmacCredentials.withoutUserVerification.count, 32)
+    XCTAssertNotEqual(
+      registration.hmacCredentials.withUserVerification,
+      registration.hmacCredentials.withoutUserVerification
+    )
+  }
+
+  func test_makeCredential_takesCredentialIDAndHMACCredentials_fromGenerator() {
     var generator: SequenceGenerator = .init(
-      values: [0x0807_0605_0403_0201, 0x100F_0E0D_0C0B_0A09, 0x1817_1615_1413_1211, 0x201F_1E1D_1C1B_1A19]
+      values: [
+        0x0807_0605_0403_0201, 0x100F_0E0D_0C0B_0A09, 0x1817_1615_1413_1211, 0x201F_1E1D_1C1B_1A19,
+        0x2827_2625_2423_2221, 0x302F_2E2D_2C2B_2A29, 0x3837_3635_3433_3231, 0x403F_3E3D_3C3B_3A39,
+        0x4847_4645_4443_4241, 0x504F_4E4D_4C4B_4A49, 0x5857_5655_5453_5251, 0x605F_5E5D_5C5B_5A59,
+      ]
     )
     let registration: PasskeyAuthenticator.Registration = PasskeyAuthenticator.makeCredential(
       relyingPartyID: self.relyingPartyID,
@@ -150,6 +171,8 @@ final class PasskeyAuthenticatorTests: XCTestCase {
     )
 
     XCTAssertEqual(registration.credentialID, Data(0x01 ... 0x20))
+    XCTAssertEqual(registration.hmacCredentials.withUserVerification, Data(0x21 ... 0x40))
+    XCTAssertEqual(registration.hmacCredentials.withoutUserVerification, Data(0x41 ... 0x60))
   }
 
   // MARK: - Assertion
@@ -188,6 +211,38 @@ final class PasskeyAuthenticatorTests: XCTestCase {
         privateKey: Data([0x00, 0x01])
       )
     )
+  }
+
+  // MARK: - PRF
+
+  // Reference values computed outside of Swift with Node.js crypto:
+  // HMAC-SHA256(0x00…0x1F, SHA-256("WebAuthn PRF" ‖ 0x00 ‖ salt))
+  private let prfHMACSecret: Data = .init(Array<UInt8>(0 ..< 32))
+
+  func test_evaluatePRF_matchesCTAPHMACSecretMapping() {
+    let output: PasskeyPRFOutput = PasskeyAuthenticator.evaluatePRF(
+      hmacSecret: self.prfHMACSecret,
+      salts: .init(first: Data("first".utf8), second: Data("second".utf8))
+    )
+
+    XCTAssertEqual(
+      output.first,
+      Data(hexString: "a3082ca05c746778aecc8f5ce1b29e40e9da55544268f42b34e6ec139574bf8b")
+    )
+    XCTAssertEqual(
+      output.second,
+      Data(hexString: "a45d509c25e587d9d3d7b474bf6d487f84b9667d4c966ef4de28f8f36401dbac")
+    )
+  }
+
+  func test_evaluatePRF_withoutSecondSalt_returnsFirstOutputOnly() {
+    let output: PasskeyPRFOutput = PasskeyAuthenticator.evaluatePRF(
+      hmacSecret: self.prfHMACSecret,
+      salts: .init(first: Data("first".utf8), second: .none)
+    )
+
+    XCTAssertEqual(output.first.count, 32)
+    XCTAssertNil(output.second)
   }
 }
 

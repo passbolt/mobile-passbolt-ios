@@ -72,4 +72,18 @@ extension Resource {
     else { return nil }
     return .init(base64URLEncoded: privateKeyString)
   }
+
+  /// PRF secret used when the user was verified (32 bytes),
+  /// nil if the secret is not fetched or the passkey was stored without PRF secrets.
+  public var passkeyHMACCredentialWithUserVerification: Data? {
+    guard
+      self.isPasskey,
+      let algorithmName: String = self.secret.hmac_credentials.algorithm.stringValue,
+      PasskeyCredential.HMACAlgorithm(rawValue: algorithmName) == .hmacSHA256,
+      let credentialString: String = self.secret.hmac_credentials.cred_with_uv.stringValue,
+      let credential: Data = .init(base64URLEncoded: credentialString),
+      credential.count == 32
+    else { return nil }
+    return credential
+  }
 }

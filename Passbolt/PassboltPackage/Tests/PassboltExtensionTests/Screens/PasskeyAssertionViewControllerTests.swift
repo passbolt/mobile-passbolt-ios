@@ -84,6 +84,36 @@ final class PasskeyAssertionViewControllerTests: FeaturesTestCase {
     )
   }
 
+  func test_activate_passesPRFInputAndOutput_through() async throws {
+    let prfInput: PasskeyPRFAssertionInput = .init(
+      salts: .init(first: Data([0x01]), second: .none),
+      perCredentialSalts: [:]
+    )
+    let prfOutput: PasskeyPRFOutput = .init(first: Data(repeating: 0x0F, count: 32), second: .none)
+    let signedParameters: CriticalState<PasskeyAssertionParameters?> = .init(.none)
+    patch(
+      \PasskeyCredentials.signAssertion,
+      with: { (_: Resource.ID, parameters: PasskeyAssertionParameters) -> PasskeyAssertionOutcome in
+        signedParameters.set(parameters)
+        return .init(
+          userHandle: Data([0xFB, 0xFF]),
+          credentialID: Data([0x01, 0x02]),
+          authenticatorData: Data([0x0A]),
+          signature: Data([0x0B]),
+          prfOutput: prfOutput
+        )
+      }
+    )
+
+    let tested: PasskeyAssertionViewController = try self.testedInstance(
+      context: self.request(recordIdentifier: self.record(account: .mock_ada), prf: prfInput)
+    )
+    await tested.activate()
+
+    XCTAssertEqual(signedParameters.get(\.self)?.prf, prfInput)
+    XCTAssertEqual(self.completed.get(\.self)?.prfOutput, prfOutput)
+  }
+
   func test_activate_showsOtherAccountError_forPasskeyOfOtherAccount() async throws {
     let tested: PasskeyAssertionViewController = try self.testedInstance(
       context: self.request(recordIdentifier: self.record(account: .mock_frances))
@@ -172,13 +202,15 @@ final class PasskeyAssertionViewControllerTests: FeaturesTestCase {
   }
 
   private func request(
-    recordIdentifier: CredentialRecordIdentifier?
+    recordIdentifier: CredentialRecordIdentifier?,
+    prf: PasskeyPRFAssertionInput? = .none
   ) -> PasskeyAssertionRequest {
     .init(
       relyingPartyID: "webauthn.io",
       clientDataHash: Data(repeating: 0xCD, count: 32),
       allowedCredentialIDs: .init(),
-      recordIdentifier: recordIdentifier
+      recordIdentifier: recordIdentifier,
+      prf: prf
     )
   }
 }

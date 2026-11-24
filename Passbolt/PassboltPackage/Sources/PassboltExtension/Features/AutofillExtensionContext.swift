@@ -299,7 +299,8 @@ extension AutofillExtensionContext {
         clientDataHash: request.clientDataHash,
         credentialID: outcome.credentialID,
         authenticatorData: outcome.authenticatorData,
-        signature: outcome.signature
+        signature: outcome.signature,
+        prfOutput: outcome.prfOutput
       )
     )
   }
@@ -312,7 +313,8 @@ extension PasskeyAssertionRequest {
     .init(
       relyingPartyID: self.relyingPartyID,
       clientDataHash: self.clientDataHash,
-      allowedCredentialIDs: self.allowedCredentialIDs
+      allowedCredentialIDs: self.allowedCredentialIDs,
+      prf: self.prf
     )
   }
 }

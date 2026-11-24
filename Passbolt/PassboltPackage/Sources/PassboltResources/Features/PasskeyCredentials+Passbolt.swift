@@ -132,6 +132,7 @@ extension PasskeyCredentials {
       resourceEditForm.update(\.secret.credential_id, to: credentialID)
       resourceEditForm.update(\.secret.private_key, to: registration.privateKey.base64URLEncodedString())
       resourceEditForm.update(\.secret.algorithm, to: PasskeyCredential.Algorithm.es256.rawValue)
+      resourceEditForm.update(\.secret.hmac_credentials, to: registration.hmacCredentials.asJSON)
 
       let resource: Resource = try await resourceEditForm.sendForm()
       guard let resourceID: Resource.ID = resource.id
@@ -141,10 +142,24 @@ extension PasskeyCredentials {
           .error("Created passkey resource has no ID")
       }
 
+      // every passkey has PRF secrets, so PRF is supported whenever the relying party asks
+      let prf: PasskeyPRFRegistrationOutput? = parameters.prf.map {
+        (input: PasskeyPRFRegistrationInput) -> PasskeyPRFRegistrationOutput in
+        .init(
+          output: input.salts.map { (salts: PasskeyPRFSalts) -> PasskeyPRFOutput in
+            PasskeyAuthenticator.evaluatePRF(
+              hmacSecret: registration.hmacCredentials.withUserVerification,
+              salts: salts
+            )
+          }
+        )
+      }
+
       return .init(
         resourceID: resourceID,
         credentialID: registration.credentialID,
-        attestationObject: registration.attestationObject
+        attestationObject: registration.attestationObject,
+        prf: prf
       )
     }
 
@@ -200,11 +215,24 @@ extension PasskeyCredentials {
         clientDataHash: parameters.clientDataHash,
         privateKey: privateKey
       )
+      // PRF secrets are used only after the secret was verified to be bound to this passkey,
+      // the user is always verified, so the secret for user verification is the one evaluated
+      let prfOutput: PasskeyPRFOutput?
+      if let salts: PasskeyPRFSalts = parameters.prf?.salts(for: passkey.credentialID),
+        let hmacSecret: Data = resource.passkeyHMACCredentialWithUserVerification
+      {
+        prfOutput = PasskeyAuthenticator.evaluatePRF(hmacSecret: hmacSecret, salts: salts)
+      }
+      else {
+        prfOutput = .none  // not requested, or a passkey stored without PRF secrets
+      }
+
       return .init(
         userHandle: passkey.userHandle,
         credentialID: passkey.credentialID,
         authenticatorData: assertion.authenticatorData,
-        signature: assertion.signature
+        signature: assertion.signature,
+        prfOutput: prfOutput
       )
     }
 
@@ -227,5 +255,21 @@ extension FeaturesRegistry {
       ),
       in: SessionScope.self
     )
+  }
+}
+
+extension PasskeyAuthenticator.HMACCredentials {
+
+  /// `hmac_credentials` secret structure, secrets as base64url without padding.
+  fileprivate var asJSON: JSON {
+    .object([
+      ResourceFieldName.passkeyHMACAlgorithm.rawValue: .string(PasskeyCredential.HMACAlgorithm.hmacSHA256.rawValue),
+      ResourceFieldName.passkeyHMACCredentialWithUserVerification.rawValue: .string(
+        self.withUserVerification.base64URLEncodedString()
+      ),
+      ResourceFieldName.passkeyHMACCredentialWithoutUserVerification.rawValue: .string(
+        self.withoutUserVerification.base64URLEncodedString()
+      ),
+    ])
   }
 }

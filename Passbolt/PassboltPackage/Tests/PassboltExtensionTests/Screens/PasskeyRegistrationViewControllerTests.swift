@@ -150,6 +150,40 @@ final class PasskeyRegistrationViewControllerTests: FeaturesTestCase {
     XCTAssertEqual(reported.get(\.self)?.isPasskeyExcludedCredentialMatch, true)
   }
 
+  func test_activate_passesPRFInputAndResult_through() async throws {
+    let prfInput: PasskeyPRFRegistrationInput = .init(salts: .init(first: Data([0x01]), second: .none))
+    let prfOutput: PasskeyPRFRegistrationOutput = .init(
+      output: .init(first: Data(repeating: 0x0F, count: 32), second: .none)
+    )
+    let registered: CriticalState<PasskeyRegistrationParameters?> = .init(.none)
+    patch(
+      \PasskeyCredentials.register,
+      with: { (parameters: PasskeyRegistrationParameters) -> PasskeyRegistrationOutcome in
+        registered.set(parameters)
+        return .init(
+          resourceID: .mock_1,
+          credentialID: Data([0x01, 0x02]),
+          attestationObject: Data([0xA3]),
+          prf: prfOutput
+        )
+      }
+    )
+    let request: PasskeyRegistrationRequest = .init(
+      relyingPartyID: "webauthn.io",
+      userName: "alice",
+      userHandle: Data([0xFB, 0xFF]),
+      clientDataHash: Data(repeating: 0xCD, count: 32),
+      supportedAlgorithms: [-7],
+      prf: prfInput
+    )
+
+    let tested: PasskeyRegistrationViewController = try self.testedInstance(context: request)
+    await tested.activate()
+
+    XCTAssertEqual(registered.get(\.self)?.prf, prfInput)
+    XCTAssertEqual(self.completed.get(\.self)?.prf, prfOutput)
+  }
+
   func test_activate_showsUnavailable_withoutRegistering_whenServerDoesNotSupportPasskeys() async throws {
     patch(
       \PasskeyCredentials.availability,

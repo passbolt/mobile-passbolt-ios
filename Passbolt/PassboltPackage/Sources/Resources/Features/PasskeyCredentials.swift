@@ -86,19 +86,23 @@ public struct PasskeyRegistrationParameters: Sendable, Equatable {
   public let supportedAlgorithms: Array<Int>
   /// Raw credential IDs the relying party already holds for this account (`excludeCredentials`).
   public let excludedCredentialIDs: Array<Data>
+  /// PRF extension input, none when the relying party did not ask for PRF.
+  public let prf: PasskeyPRFRegistrationInput?
 
   public init(
     relyingPartyID: String,
     userName: String,
     userHandle: Data,
     supportedAlgorithms: Array<Int>,
-    excludedCredentialIDs: Array<Data> = .init()
+    excludedCredentialIDs: Array<Data> = .init(),
+    prf: PasskeyPRFRegistrationInput? = .none
   ) {
     self.relyingPartyID = relyingPartyID
     self.userName = userName
     self.userHandle = userHandle
     self.supportedAlgorithms = supportedAlgorithms
     self.excludedCredentialIDs = excludedCredentialIDs
+    self.prf = prf
   }
 }
 
@@ -110,15 +114,19 @@ public struct PasskeyRegistrationOutcome: Sendable, Equatable {
   public let credentialID: Data
   /// CBOR attestation object returned to the relying party.
   public let attestationObject: Data
+  /// PRF extension result, none when the relying party did not ask for PRF.
+  public let prf: PasskeyPRFRegistrationOutput?
 
   public init(
     resourceID: Resource.ID,
     credentialID: Data,
-    attestationObject: Data
+    attestationObject: Data,
+    prf: PasskeyPRFRegistrationOutput? = .none
   ) {
     self.resourceID = resourceID
     self.credentialID = credentialID
     self.attestationObject = attestationObject
+    self.prf = prf
   }
 }
 
@@ -130,15 +138,19 @@ public struct PasskeyAssertionParameters: Sendable, Hashable {
   public let clientDataHash: Data
   /// Credential IDs allowed by the relying party, empty means any passkey for the relying party.
   public let allowedCredentialIDs: Array<Data>
+  /// PRF extension input, none when the relying party did not ask for PRF.
+  public let prf: PasskeyPRFAssertionInput?
 
   public init(
     relyingPartyID: String,
     clientDataHash: Data,
-    allowedCredentialIDs: Array<Data>
+    allowedCredentialIDs: Array<Data>,
+    prf: PasskeyPRFAssertionInput? = .none
   ) {
     self.relyingPartyID = relyingPartyID
     self.clientDataHash = clientDataHash
     self.allowedCredentialIDs = allowedCredentialIDs
+    self.prf = prf
   }
 }
 
@@ -152,17 +164,22 @@ public struct PasskeyAssertionOutcome: Sendable, Equatable {
   public let authenticatorData: Data
   /// DER encoded ECDSA signature.
   public let signature: Data
+  /// PRF extension result, none when the relying party did not ask for it, gave no salts for this passkey,
+  /// or the passkey was stored without PRF secrets.
+  public let prfOutput: PasskeyPRFOutput?
 
   public init(
     userHandle: Data,
     credentialID: Data,
     authenticatorData: Data,
-    signature: Data
+    signature: Data,
+    prfOutput: PasskeyPRFOutput? = .none
   ) {
     self.userHandle = userHandle
     self.credentialID = credentialID
     self.authenticatorData = authenticatorData
     self.signature = signature
+    self.prfOutput = prfOutput
   }
 }
 

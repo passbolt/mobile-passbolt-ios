@@ -41,6 +41,8 @@ public struct PasskeyRegistrationRequest: Sendable, Equatable {
   /// Raw credential IDs the relying party already holds for this account,
   /// empty when not provided or the system is older than iOS 18.
   public let excludedCredentialIDs: Array<Data>
+  /// PRF extension input, none when the relying party did not ask for PRF or the system is older than iOS 18.
+  public let prf: PasskeyPRFRegistrationInput?
 
   public init(
     relyingPartyID: String,
@@ -48,7 +50,8 @@ public struct PasskeyRegistrationRequest: Sendable, Equatable {
     userHandle: Data,
     clientDataHash: Data,
     supportedAlgorithms: Array<Int>,
-    excludedCredentialIDs: Array<Data> = .init()
+    excludedCredentialIDs: Array<Data> = .init(),
+    prf: PasskeyPRFRegistrationInput? = .none
   ) {
     self.relyingPartyID = relyingPartyID
     self.userName = userName
@@ -56,6 +59,7 @@ public struct PasskeyRegistrationRequest: Sendable, Equatable {
     self.clientDataHash = clientDataHash
     self.supportedAlgorithms = supportedAlgorithms
     self.excludedCredentialIDs = excludedCredentialIDs
+    self.prf = prf
   }
 
   /// ES256 is the only supported algorithm. An empty list means the relying party did not specify algorithms,

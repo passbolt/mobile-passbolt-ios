@@ -21,6 +21,8 @@
 // @since         v1.0
 //
 
+import CommonModels
+
 import struct Foundation.Data
 
 /// Registered passkey returned to the relying party.
@@ -34,16 +36,20 @@ public struct PasskeyRegistrationResult: Sendable, Equatable {
   public let credentialID: Data
   /// CBOR attestation object with the public key.
   public let attestationObject: Data
+  /// PRF extension result, none when the relying party did not ask for PRF.
+  public let prf: PasskeyPRFRegistrationOutput?
 
   public init(
     relyingPartyID: String,
     clientDataHash: Data,
     credentialID: Data,
-    attestationObject: Data
+    attestationObject: Data,
+    prf: PasskeyPRFRegistrationOutput? = .none
   ) {
     self.relyingPartyID = relyingPartyID
     self.clientDataHash = clientDataHash
     self.credentialID = credentialID
     self.attestationObject = attestationObject
+    self.prf = prf
   }
 }

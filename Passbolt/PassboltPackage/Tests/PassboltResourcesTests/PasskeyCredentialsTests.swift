@@ -317,6 +317,13 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
     XCTAssertEqual(stored.secret.algorithm, .integer(-7))
     let privateKey: Data = try XCTUnwrap(stored.passkeyPrivateKey)
     XCTAssertNoThrow(try P256.Signing.PrivateKey(derRepresentation: privateKey))
+    // PRF secrets, 32 bytes each as base64url without padding
+    XCTAssertEqual(stored.secret.hmac_credentials.algorithm, .string("hmac-sha256"))
+    let withUV: String = try XCTUnwrap(stored.secret.hmac_credentials.cred_with_uv.stringValue)
+    let withoutUV: String = try XCTUnwrap(stored.secret.hmac_credentials.cred_without_uv.stringValue)
+    XCTAssertEqual(Data(base64URLEncoded: withUV)?.count, 32)
+    XCTAssertEqual(Data(base64URLEncoded: withoutUV)?.count, 32)
+    XCTAssertNotEqual(withUV, withoutUV)
     // the same validation runs when the form is sent
     var sent: Resource = stored
     sent.createSecretMetadata()
@@ -595,6 +602,138 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
     )
   }
 
+  // MARK: - PRF
+
+  func test_register_withoutPRFInput_returnsNoPRFResult() async throws {
+    self.useRegistrationStorage()
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+    let outcome: PasskeyRegistrationOutcome = try await feature.register(registrationParameters())
+
+    XCTAssertNil(outcome.prf)
+  }
+
+  func test_register_withPRFInputWithoutSalts_reportsSupportWithoutOutput() async throws {
+    self.useRegistrationStorage()
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+    let outcome: PasskeyRegistrationOutcome = try await feature.register(
+      registrationParameters(prf: .init(salts: .none))
+    )
+
+    XCTAssertEqual(outcome.prf, PasskeyPRFRegistrationOutput(output: .none))
+  }
+
+  func test_register_withPRFSalts_evaluatesThemWithSecretForUserVerification() async throws {
+    let stored: CriticalState<Resource> = self.useRegistrationStorage()
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+    let outcome: PasskeyRegistrationOutcome = try await feature.register(
+      registrationParameters(prf: .init(salts: prfSalts))
+    )
+
+    let hmacSecret: Data = try XCTUnwrap(stored.get(\.self).passkeyHMACCredentialWithUserVerification)
+    XCTAssertEqual(
+      outcome.prf?.output,
+      PasskeyAuthenticator.evaluatePRF(hmacSecret: hmacSecret, salts: prfSalts)
+    )
+  }
+
+  func test_signAssertion_withPRFSalts_evaluatesThemWithSecretForUserVerification() async throws {
+    let hmacSecret: Data = .init(repeating: 0x42, count: 32)
+    self.useResource(prfPasskeyResource(credentialID: Data([0x01]), hmacSecret: hmacSecret))
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+    let outcome: PasskeyAssertionOutcome = try await feature.signAssertion(
+      .mock_1,
+      assertionParameters(prf: .init(salts: prfSalts, perCredentialSalts: [:]))
+    )
+
+    XCTAssertEqual(outcome.prfOutput, PasskeyAuthenticator.evaluatePRF(hmacSecret: hmacSecret, salts: prfSalts))
+  }
+
+  func test_signAssertion_evaluatesSaltsGivenForCredential_overDefaultSalts() async throws {
+    let hmacSecret: Data = .init(repeating: 0x42, count: 32)
+    let credentialSalts: PasskeyPRFSalts = .init(first: Data("credential".utf8), second: .none)
+    self.useResource(prfPasskeyResource(credentialID: Data([0x01]), hmacSecret: hmacSecret))
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+    let outcome: PasskeyAssertionOutcome = try await feature.signAssertion(
+      .mock_1,
+      assertionParameters(prf: .init(salts: prfSalts, perCredentialSalts: [Data([0x01]): credentialSalts]))
+    )
+
+    XCTAssertEqual(
+      outcome.prfOutput,
+      PasskeyAuthenticator.evaluatePRF(hmacSecret: hmacSecret, salts: credentialSalts)
+    )
+  }
+
+  func test_signAssertion_evaluatesDefaultSalts_whenSaltsAreGivenForOtherCredential() async throws {
+    let hmacSecret: Data = .init(repeating: 0x42, count: 32)
+    let otherCredentialSalts: PasskeyPRFSalts = .init(first: Data("other".utf8), second: .none)
+    self.useResource(prfPasskeyResource(credentialID: Data([0x01]), hmacSecret: hmacSecret))
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+    let outcome: PasskeyAssertionOutcome = try await feature.signAssertion(
+      .mock_1,
+      assertionParameters(prf: .init(salts: prfSalts, perCredentialSalts: [Data([0x02]): otherCredentialSalts]))
+    )
+
+    XCTAssertEqual(outcome.prfOutput, PasskeyAuthenticator.evaluatePRF(hmacSecret: hmacSecret, salts: prfSalts))
+  }
+
+  func test_signAssertion_withPRFSalts_returnsNoOutput_forPasskeyWithoutPRFSecrets() async throws {
+    self.useResource(
+      withSecret(
+        passkeyResource(.mock_1, relyingPartyID: "webauthn.io", credentialID: Data([0x01])),
+        privateKey: .init()
+      )
+    )
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+    let outcome: PasskeyAssertionOutcome = try await feature.signAssertion(
+      .mock_1,
+      assertionParameters(prf: .init(salts: prfSalts, perCredentialSalts: [:]))
+    )
+
+    // the assertion itself still succeeds, only the PRF result is missing
+    XCTAssertFalse(outcome.signature.isEmpty)
+    XCTAssertNil(outcome.prfOutput)
+  }
+
+  /// Registration stores the edited resource in memory and "sends" it with `.mock_1` as its ID.
+  @discardableResult
+  private func useRegistrationStorage() -> CriticalState<Resource> {
+    patch(
+      \ResourceEditPreparation.prepareNew,
+      with: { (_: ResourceSpecification.Slug, _: ResourceFolder.ID?, _: URLString?) -> ResourceEditingContext in
+        .init(
+          editedResource: .init(type: passkeyType),
+          availableTypes: [passkeyType]
+        )
+      }
+    )
+    let editedResource: CriticalState<Resource> = .init(.init(type: passkeyType))
+    patch(
+      \ResourceEditForm.updateField,
+      with: { @Sendable (field: Resource.FieldPath, value: JSON) -> Validated<JSON> in
+        editedResource.access { (resource: inout Resource) -> Validated<JSON> in
+          resource.update(field, to: value)
+        }
+      }
+    )
+    patch(
+      \ResourceEditForm.sendForm,
+      with: { () -> Resource in
+        var resource: Resource = editedResource.get(\.self)
+        resource.id = .mock_1
+        return resource
+      }
+    )
+    return editedResource
+  }
+
   private func useStoredPasskeys(
     _ passkeys: Array<PasskeyCredentialDSV>
   ) {
@@ -643,27 +782,33 @@ private let userHandle: Data = .init([0xFB, 0xFF])
 private func registrationParameters(
   relyingPartyID: String = "webauthn.io",
   supportedAlgorithms: Array<Int> = [PasskeyAuthenticator.es256],
-  excludedCredentialIDs: Array<Data> = .init()
+  excludedCredentialIDs: Array<Data> = .init(),
+  prf: PasskeyPRFRegistrationInput? = .none
 ) -> PasskeyRegistrationParameters {
   .init(
     relyingPartyID: relyingPartyID,
     userName: "alice",
     userHandle: userHandle,
     supportedAlgorithms: supportedAlgorithms,
-    excludedCredentialIDs: excludedCredentialIDs
+    excludedCredentialIDs: excludedCredentialIDs,
+    prf: prf
   )
 }
 
 private let clientDataHash: Data = .init(repeating: 0xCD, count: 32)
 
+private let prfSalts: PasskeyPRFSalts = .init(first: Data("first".utf8), second: Data("second".utf8))
+
 private func assertionParameters(
   relyingPartyID: String = "webauthn.io",
-  allowedCredentialIDs: Array<Data> = .init()
+  allowedCredentialIDs: Array<Data> = .init(),
+  prf: PasskeyPRFAssertionInput? = .none
 ) -> PasskeyAssertionParameters {
   .init(
     relyingPartyID: relyingPartyID,
     clientDataHash: clientDataHash,
-    allowedCredentialIDs: allowedCredentialIDs
+    allowedCredentialIDs: allowedCredentialIDs,
+    prf: prf
   )
 }
 
@@ -709,5 +854,22 @@ private func withSecret(
   resource.secret.credential_id = resource.meta.credential_id
   resource.secret.private_key = .string(privateKey.derRepresentation.base64URLEncodedString())
   resource.secret.algorithm = .integer(PasskeyCredential.Algorithm.es256.rawValue)
+  return resource
+}
+
+/// Passkey with a private key and PRF secrets, `hmacSecret` is the one for user verification.
+private func prfPasskeyResource(
+  credentialID: Data,
+  hmacSecret: Data
+) -> Resource {
+  var resource: Resource = withSecret(
+    passkeyResource(.mock_1, relyingPartyID: "webauthn.io", credentialID: credentialID),
+    privateKey: .init()
+  )
+  resource.secret.hmac_credentials = .object([
+    "algorithm": .string("hmac-sha256"),
+    "cred_with_uv": .string(hmacSecret.base64URLEncodedString()),
+    "cred_without_uv": .string(Data(repeating: 0x24, count: 32).base64URLEncodedString()),
+  ])
   return resource
 }

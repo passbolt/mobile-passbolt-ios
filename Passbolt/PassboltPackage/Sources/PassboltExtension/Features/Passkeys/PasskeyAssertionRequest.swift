@@ -36,16 +36,20 @@ public struct PasskeyAssertionRequest: Sendable, Equatable {
   public let allowedCredentialIDs: Array<Data>
   /// Identity store record picked in the system sheet, none when the user picked Passbolt itself.
   public let recordIdentifier: CredentialRecordIdentifier?
+  /// PRF extension input, none when the relying party did not ask for PRF or the system is older than iOS 18.
+  public let prf: PasskeyPRFAssertionInput?
 
   public init(
     relyingPartyID: String,
     clientDataHash: Data,
     allowedCredentialIDs: Array<Data>,
-    recordIdentifier: CredentialRecordIdentifier?
+    recordIdentifier: CredentialRecordIdentifier?,
+    prf: PasskeyPRFAssertionInput? = .none
   ) {
     self.relyingPartyID = relyingPartyID
     self.clientDataHash = clientDataHash
     self.allowedCredentialIDs = allowedCredentialIDs
     self.recordIdentifier = recordIdentifier
+    self.prf = prf
   }
 }

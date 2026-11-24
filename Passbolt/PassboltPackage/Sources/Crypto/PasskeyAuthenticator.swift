@@ -40,6 +40,7 @@ public enum PasskeyAuthenticator {
   ])
 
   private static let credentialIDLength: Int = 32
+  private static let hmacCredentialLength: Int = 32
 
   private enum Flag {
 
@@ -57,8 +58,29 @@ public enum PasskeyAuthenticator {
     public let credentialID: Data
     /// PKCS#8 DER of the generated P-256 key.
     public let privateKey: Data
+    /// PRF secrets the extension outputs are derived from.
+    /// Generated for every passkey, a passkey created without them can never answer PRF requests.
+    public let hmacCredentials: HMACCredentials
     /// CBOR `none` attestation object with the attested credential data.
     public let attestationObject: Data
+  }
+
+  /// PRF secrets of a passkey, one per user verification state, raw 32 random bytes each,
+  /// encoded as base64url by the caller.
+  public struct HMACCredentials: Sendable, Equatable {
+
+    /// Secret used when the user was verified.
+    public let withUserVerification: Data
+    /// Secret used when the user was not verified.
+    public let withoutUserVerification: Data
+
+    public init(
+      withUserVerification: Data,
+      withoutUserVerification: Data
+    ) {
+      self.withUserVerification = withUserVerification
+      self.withoutUserVerification = withoutUserVerification
+    }
   }
 
   /// Signed assertion returned to the relying party.
@@ -88,7 +110,12 @@ extension PasskeyAuthenticator {
     using generator: inout some RandomNumberGenerator
   ) -> Registration {
     let privateKey: P256.Signing.PrivateKey = .init()
-    let credentialID: Data = Self.randomCredentialID(using: &generator)
+    let credentialID: Data = Self.randomBytes(count: Self.credentialIDLength, using: &generator)
+    // both are stored, only the one with user verification is ever evaluated
+    let hmacCredentials: HMACCredentials = .init(
+      withUserVerification: Self.randomBytes(count: Self.hmacCredentialLength, using: &generator),
+      withoutUserVerification: Self.randomBytes(count: Self.hmacCredentialLength, using: &generator)
+    )
 
     var attestedCredentialData: Data = Self.aaguid
     attestedCredentialData.append(UInt8(truncatingIfNeeded: credentialID.count >> 8))
@@ -112,6 +139,7 @@ extension PasskeyAuthenticator {
     return .init(
       credentialID: credentialID,
       privateKey: privateKey.derRepresentation,
+      hmacCredentials: hmacCredentials,
       attestationObject: attestationObject.encoded
     )
   }
@@ -180,15 +208,16 @@ extension PasskeyAuthenticator {
     return key.encoded
   }
 
-  private static func randomCredentialID(
+  private static func randomBytes(
+    count: Int,
     using generator: inout some RandomNumberGenerator
   ) -> Data {
-    var bytes: Data = .init(capacity: Self.credentialIDLength)
-    while bytes.count < Self.credentialIDLength {
+    var bytes: Data = .init(capacity: count)
+    while bytes.count < count {
       withUnsafeBytes(of: generator.next().littleEndian) { (value: UnsafeRawBufferPointer) in
         bytes.append(contentsOf: value)
       }
     }
-    return bytes.prefix(Self.credentialIDLength)
+    return bytes.prefix(count)
   }
 }
