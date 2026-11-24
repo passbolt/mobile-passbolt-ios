@@ -21,6 +21,7 @@
 // @since         v1.0
 //
 
+import AuthenticationServices
 import CommonModels
 import Commons
 import Crypto
@@ -29,6 +30,7 @@ import Features
 import PassboltExtension
 import SwiftUI
 
+import struct CryptoKit.SymmetricKey
 import class AuthenticationServices.ASAuthorizationPlatformPublicKeyCredentialDescriptor
 import struct AuthenticationServices.ASCOSEAlgorithmIdentifier
 import class AuthenticationServices.ASCredentialProviderViewController
@@ -108,12 +110,7 @@ internal final class ApplicationExtension {
             rootViewControllerRef.value?
               .extensionContext
               .completeRegistrationRequest(
-                using: ASPasskeyRegistrationCredential(
-                  relyingParty: result.relyingPartyID,
-                  clientDataHash: result.clientDataHash,
-                  credentialID: result.credentialID,
-                  attestationObject: result.attestationObject
-                ),
+                using: ASPasskeyRegistrationCredential.make(from: result),
                 completionHandler: nil
               )
           },
@@ -121,14 +118,7 @@ internal final class ApplicationExtension {
             rootViewControllerRef.value?
               .extensionContext
               .completeAssertionRequest(
-                using: ASPasskeyAssertionCredential(
-                  userHandle: result.userHandle,
-                  relyingParty: result.relyingPartyID,
-                  signature: result.signature,
-                  clientDataHash: result.clientDataHash,
-                  authenticatorData: result.authenticatorData,
-                  credentialID: result.credentialID
-                ),
+                using: ASPasskeyAssertionCredential.make(from: result),
                 completionHandler: nil
               )
           },
@@ -293,6 +283,16 @@ extension PasskeyRegistrationRequest {
     else {
       excludedCredentialIDs = .init()
     }
+    let prf: PasskeyPRFRegistrationInput?
+    if #available(iOS 18.0, *),
+      case .registration(let extensionInput) = request.extensionInput,
+      let prfInput: ASAuthorizationPublicKeyCredentialPRFRegistrationInput = extensionInput.prf
+    {
+      prf = .init(salts: prfInput.inputValues.map(PasskeyPRFSalts.init(_:)))
+    }
+    else {
+      prf = .none  // not requested, or no extension support before iOS 18
+    }
     self.init(
       relyingPartyID: identity.relyingPartyIdentifier,
       userName: identity.userName,
@@ -301,7 +301,8 @@ extension PasskeyRegistrationRequest {
       supportedAlgorithms: request.supportedAlgorithms.map { (algorithm: ASCOSEAlgorithmIdentifier) -> Int in
         algorithm.rawValue
       },
-      excludedCredentialIDs: excludedCredentialIDs
+      excludedCredentialIDs: excludedCredentialIDs,
+      prf: prf
     )
   }
 }
@@ -316,11 +317,21 @@ extension PasskeyAssertionRequest {
       let identity: ASPasskeyCredentialIdentity = request.credentialIdentity as? ASPasskeyCredentialIdentity,
       !identity.relyingPartyIdentifier.isEmpty
     else { return nil }
+    let prf: PasskeyPRFAssertionInput?
+    if #available(iOS 18.0, *),
+      case .assertion(let extensionInput) = request.extensionInput
+    {
+      prf = .init(extensionInput.prf)
+    }
+    else {
+      prf = .none  // not requested, or no extension support before iOS 18
+    }
     self.init(
       relyingPartyID: identity.relyingPartyIdentifier,
       clientDataHash: request.clientDataHash,
       allowedCredentialIDs: [identity.credentialID],
-      recordIdentifier: identity.recordIdentifier.flatMap(CredentialRecordIdentifier.init(rawValue:))
+      recordIdentifier: identity.recordIdentifier.flatMap(CredentialRecordIdentifier.init(rawValue:)),
+      prf: prf
     )
   }
 
@@ -329,13 +340,133 @@ extension PasskeyAssertionRequest {
   internal init(
     _ parameters: ASPasskeyCredentialRequestParameters
   ) {
+    let prf: PasskeyPRFAssertionInput?
+    if #available(iOS 18.0, *) {
+      prf = .init(parameters.extensionInput?.prf)
+    }
+    else {
+      prf = .none  // no extension support before iOS 18
+    }
     self.init(
       relyingPartyID: parameters.relyingPartyIdentifier,
       clientDataHash: parameters.clientDataHash,
       // passed unchanged: dropping entries could turn a restricted request into "any passkey"
       allowedCredentialIDs: parameters.allowedCredentials,
-      recordIdentifier: .none
+      recordIdentifier: .none,
+      prf: prf
     )
+  }
+}
+
+// MARK: - Passkey PRF
+
+// Salts are passed to the shared code as given by the relying party,
+// `PasskeyAuthenticator.evaluatePRF` applies the WebAuthn salt mapping itself.
+
+@available(iOS 18.0, *)
+extension PasskeyPRFSalts {
+
+  fileprivate init(
+    _ values: ASAuthorizationPublicKeyCredentialPRFAssertionInput.InputValues
+  ) {
+    self.init(
+      first: values.saltInput1,
+      second: values.saltInput2
+    )
+  }
+}
+
+@available(iOS 18.0, *)
+extension PasskeyPRFAssertionInput {
+
+  /// Nil when the relying party did not ask for PRF.
+  fileprivate init?(
+    _ input: ASAuthorizationPublicKeyCredentialPRFAssertionInput?
+  ) {
+    guard let input: ASAuthorizationPublicKeyCredentialPRFAssertionInput = input
+    else { return nil }
+    self.init(
+      salts: input.inputValues.map(PasskeyPRFSalts.init(_:)),
+      perCredentialSalts: (input.perCredentialInputValues ?? [:])
+        .mapValues(PasskeyPRFSalts.init(_:))
+    )
+  }
+}
+
+extension ASPasskeyRegistrationCredential {
+
+  fileprivate static func make(
+    from result: PasskeyRegistrationResult
+  ) -> ASPasskeyRegistrationCredential {
+    if #available(iOS 18.0, *), let prf: PasskeyPRFRegistrationOutput = result.prf {
+      let prfOutput: ASAuthorizationPublicKeyCredentialPRFRegistrationOutput
+      if let output: PasskeyPRFOutput = prf.output {
+        prfOutput = .init(
+          first: SymmetricKey(data: output.first),
+          second: output.second.map { (second: Data) -> SymmetricKey in
+            SymmetricKey(data: second)
+          }
+        )
+      }
+      else {
+        prfOutput = .supported  // no salts given, only the support is reported
+      }
+      return ASPasskeyRegistrationCredential(
+        relyingParty: result.relyingPartyID,
+        clientDataHash: result.clientDataHash,
+        credentialID: result.credentialID,
+        attestationObject: result.attestationObject,
+        extensionOutput: ASPasskeyRegistrationCredentialExtensionOutput(
+          largeBlob: .none,
+          prf: prfOutput
+        )
+      )
+    }
+    else {
+      return ASPasskeyRegistrationCredential(
+        relyingParty: result.relyingPartyID,
+        clientDataHash: result.clientDataHash,
+        credentialID: result.credentialID,
+        attestationObject: result.attestationObject
+      )
+    }
+  }
+}
+
+extension ASPasskeyAssertionCredential {
+
+  fileprivate static func make(
+    from result: PasskeyAssertionResult
+  ) -> ASPasskeyAssertionCredential {
+    if #available(iOS 18.0, *), let prfOutput: PasskeyPRFOutput = result.prfOutput {
+      return ASPasskeyAssertionCredential(
+        userHandle: result.userHandle,
+        relyingParty: result.relyingPartyID,
+        signature: result.signature,
+        clientDataHash: result.clientDataHash,
+        authenticatorData: result.authenticatorData,
+        credentialID: result.credentialID,
+        extensionOutput: ASPasskeyAssertionCredentialExtensionOutput(
+          largeBlob: .none,
+          prf: ASAuthorizationPublicKeyCredentialPRFAssertionOutput(
+            first: SymmetricKey(data: prfOutput.first),
+            second: prfOutput.second.map { (second: Data) -> SymmetricKey in
+              SymmetricKey(data: second)
+            }
+          )
+        )
+      )
+    }
+    else {
+      return ASPasskeyAssertionCredential(
+        userHandle: result.userHandle,
+        relyingParty: result.relyingPartyID,
+        signature: result.signature,
+        clientDataHash: result.clientDataHash,
+        authenticatorData: result.authenticatorData,
+        credentialID: result.credentialID
+      )
+    }
   }
 }
 
