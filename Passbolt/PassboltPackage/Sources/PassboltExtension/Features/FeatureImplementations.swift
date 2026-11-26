@@ -75,7 +75,7 @@ extension FeaturesRegistry {
     self.useLiveNavigationToResourceFolderContent()
     self.useLiveNavigationToResourcesList()
     self.useLiveNavigationToHelpMenu()
-    self.useLiveNavigationToLogsViewer()
+    self.useLiveNavigationToDiagnostics()
 
     self.useLiveNavigationToMetadataPinnedKeyValidationDialog()
     self.useLiveNavigationToExtensionSetupCompleted()

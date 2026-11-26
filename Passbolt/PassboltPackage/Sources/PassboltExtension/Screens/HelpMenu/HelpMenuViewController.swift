@@ -39,7 +39,7 @@ internal final class HelpMenuViewController: ViewController {
     let linkOpener: OSLinkOpener = features.instance()
     let navigationToSelf: NavigationToHelpMenu = try features.instance()
     self.navigationToSelf = navigationToSelf
-    let navigationToLogsViewer: NavigationToLogsViewer = try features.instance()
+    let navigationToDiagnostics: NavigationToDiagnostics = try features.instance()
 
     self.resolvedActions = [
       .init(
@@ -47,7 +47,7 @@ internal final class HelpMenuViewController: ViewController {
         icon: .bug,
         action: { @MainActor in
           try await navigationToSelf.revert()
-          try await navigationToLogsViewer.perform(context: .init(useCustomNavigationBar: true))
+          try await navigationToDiagnostics.perform(context: .init(useCustomNavigationBar: false))
         }
       ),
       .init(
