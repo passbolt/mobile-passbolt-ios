@@ -48,6 +48,8 @@ extension ResourceFieldName {
       return "resource.edit.field.pin_code.label"
     case .passkeyRelyingPartyID:
       return "resource.edit.field.rp_id.label"
+    case .passkeyPRFSupport:
+      return "resource.edit.field.prf_support.label"
     default:
       return .raw(self.rawValue)
     }
@@ -114,6 +116,7 @@ extension ResourceFieldName {
   public static let passkeyRelyingPartyID: ResourceFieldName = "rp_id"
   public static let passkeyCredentialID: ResourceFieldName = "credential_id"
   public static let passkeyUserHandle: ResourceFieldName = "user_handle"
+  public static let passkeyPRFSupport: ResourceFieldName = "prf_support"
   public static let passkeyPrivateKey: ResourceFieldName = "private_key"
   public static let passkeyAlgorithm: ResourceFieldName = "algorithm"
   public static let passkeyHMACCredentials: ResourceFieldName = "hmac_credentials"

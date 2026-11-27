@@ -287,6 +287,8 @@ extension ResourceSpecification {
       slug: .v5Passkey,
       metaFields: [
         .metaName,
+        // the resource type requires the field, but an empty value is valid,
+        // required fields are rejected when empty, the registration always writes it instead
         .metaUsername,
         .metaMainURI,
         .metaURIs,
@@ -295,6 +297,7 @@ extension ResourceSpecification {
         .metaPasskeyRelyingPartyID,
         .metaPasskeyCredentialID,
         .metaPasskeyUserHandle,
+        .metaPasskeyPRFSupport,
       ],
       secretFields: [
         .init(
@@ -569,6 +572,17 @@ extension ResourceFieldSpecification {
     )
   }
 
+  /// Set when the secret holds PRF secrets, readable without decrypting the secret.
+  fileprivate static var metaPasskeyPRFSupport: Self {
+    .init(
+      path: \.meta.prf_support,
+      name: .passkeyPRFSupport,
+      content: .bool,
+      required: false,
+      encrypted: false
+    )
+  }
+
   fileprivate static func secretNoteField(isV5: Bool) -> Self {
     .init(
       path: \.secret.description,
@@ -610,7 +624,7 @@ extension ResourceFieldSpecification {
   internal static let maxCustomFieldKeyLength: Int = 255
   internal static let maxCustomFieldValueLength: Int = 10_000
   internal static let maxCustomFieldsCount: Int = 128
-  internal static let maxURIsCount: Int = 20
+  internal static let maxURIsCount: Int = 32
   // Limits of the `v5-passkey` resource type definition. Binary values are base64url without padding:
   // credential ID 16 to 1023 bytes (22 to 1364 characters), user handle 1 to 64 bytes (2 to 86 characters).
   internal static let maxPasskeyRelyingPartyIDLength: Int = 253

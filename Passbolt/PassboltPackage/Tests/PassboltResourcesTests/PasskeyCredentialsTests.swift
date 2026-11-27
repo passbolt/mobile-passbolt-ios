@@ -54,7 +54,7 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
     )
     patch(
       \MetadataSettingsService.typesSettings,
-      with: always(.init(defaultResourceTypes: .v5, allowV4ToV5Upgrade: false))
+      with: always(.init(defaultResourceTypes: .v5, allowV4ToV5Upgrade: false, allowCreationOfV5Resources: true))
     )
     patch(
       \OSRandomness.nextValue,
@@ -117,13 +117,50 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
     // only the passkey resource type switches passkeys off, same as on Android
     patch(
       \MetadataSettingsService.typesSettings,
-      with: always(.init(defaultResourceTypes: .v4, allowV4ToV5Upgrade: false))
+      with: always(.init(defaultResourceTypes: .v4, allowV4ToV5Upgrade: false, allowCreationOfV5Resources: true))
     )
 
     let feature: PasskeyCredentials = try self.testedInstance()
     let availability: PasskeyAvailability = try await feature.availability()
 
     XCTAssertEqual(availability, .available)
+  }
+
+  func test_availability_isV5CreationNotAllowed_whenOrganisationDoesNotAllowV5Resources() async throws {
+    patch(
+      \MetadataSettingsService.typesSettings,
+      with: always(
+        .init(defaultResourceTypes: .v5, allowV4ToV5Upgrade: false, allowCreationOfV5Resources: false)
+      )
+    )
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+    let availability: PasskeyAvailability = try await feature.availability()
+
+    XCTAssertEqual(availability, .v5CreationNotAllowed)
+  }
+
+  func test_register_throwsV5CreationNotAllowed_withoutPreparingResource() async throws {
+    patch(
+      \MetadataSettingsService.typesSettings,
+      with: always(
+        .init(defaultResourceTypes: .v4, allowV4ToV5Upgrade: false, allowCreationOfV5Resources: false)
+      )
+    )
+    patch(
+      \ResourceEditPreparation.prepareNew,
+      with: { (_: ResourceSpecification.Slug, _: ResourceFolder.ID?, _: URLString?) -> ResourceEditingContext in
+        XCTFail("Passkey resource should not be prepared when v5 resources cannot be created.")
+        throw MockIssue.error()
+      }
+    )
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+
+    await self.verifyPasskeyError(
+      .unavailable(.v5CreationNotAllowed),
+      try await feature.register(registrationParameters())
+    )
   }
 
   // MARK: - Registration
@@ -317,7 +354,8 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
     XCTAssertEqual(stored.secret.algorithm, .integer(-7))
     let privateKey: Data = try XCTUnwrap(stored.passkeyPrivateKey)
     XCTAssertNoThrow(try P256.Signing.PrivateKey(derRepresentation: privateKey))
-    // PRF secrets, 32 bytes each as base64url without padding
+    // PRF secrets, 32 bytes each as base64url without padding, announced in metadata
+    XCTAssertTrue(stored.passkeySupportsPRF)
     XCTAssertEqual(stored.secret.hmac_credentials.algorithm, .string("hmac-sha256"))
     let withUV: String = try XCTUnwrap(stored.secret.hmac_credentials.cred_with_uv.stringValue)
     let withoutUV: String = try XCTUnwrap(stored.secret.hmac_credentials.cred_without_uv.stringValue)
@@ -328,6 +366,36 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
     var sent: Resource = stored
     sent.createSecretMetadata()
     XCTAssertNoThrow(try sent.validate())
+  }
+
+  func test_register_storesEmptyUsername_givenByRelyingParty() async throws {
+    let stored: CriticalState<Resource> = self.useRegistrationStorage()
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+    _ = try await feature.register(registrationParameters(userName: ""))
+
+    // the resource type requires the field to be present, also when empty
+    XCTAssertEqual(stored.get(\.self).meta.username, .string(""))
+  }
+
+  func test_register_storesRelyingPartyIDInLowercase_andAttestsRequestedID() async throws {
+    let stored: CriticalState<Resource> = self.useRegistrationStorage()
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+    let outcome: PasskeyRegistrationOutcome = try await feature.register(
+      registrationParameters(relyingPartyID: "WebAuthn.IO")
+    )
+
+    let resource: Resource = stored.get(\.self)
+    XCTAssertEqual(resource.meta.rp_id, .string("webauthn.io"))
+    XCTAssertEqual(resource.secret.rp_id, .string("webauthn.io"))
+    XCTAssertEqual(resource.meta.name, .string("webauthn.io"))
+    // the relying party verifies the hash of the exact ID it asked with,
+    // authenticator data follows the 28 bytes of the attestation header and 2 bytes of its length
+    XCTAssertEqual(
+      outcome.attestationObject.dropFirst(30).prefix(32),
+      Data(SHA256.hash(data: Data("WebAuthn.IO".utf8)))
+    )
   }
 
   func test_register_doesNotRefreshAgain_whenStoredDataConfirmsPasskeys() async throws {
@@ -781,13 +849,14 @@ private let userHandle: Data = .init([0xFB, 0xFF])
 
 private func registrationParameters(
   relyingPartyID: String = "webauthn.io",
+  userName: String = "alice",
   supportedAlgorithms: Array<Int> = [PasskeyAuthenticator.es256],
   excludedCredentialIDs: Array<Data> = .init(),
   prf: PasskeyPRFRegistrationInput? = .none
 ) -> PasskeyRegistrationParameters {
   .init(
     relyingPartyID: relyingPartyID,
-    userName: "alice",
+    userName: userName,
     userHandle: userHandle,
     supportedAlgorithms: supportedAlgorithms,
     excludedCredentialIDs: excludedCredentialIDs,

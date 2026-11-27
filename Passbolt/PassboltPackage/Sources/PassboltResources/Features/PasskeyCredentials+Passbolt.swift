@@ -25,6 +25,7 @@ import Crypto
 import DatabaseOperations
 import FeatureScopes
 import Features
+import Metadata
 import OSFeatures
 import Resources
 import SessionData
@@ -42,6 +43,7 @@ extension PasskeyCredentials {
     let resourceTypesFetchDatabaseOperation: ResourceTypesFetchDatabaseOperation = try features.instance()
     let passkeysFetchDatabaseOperation: PasskeysFetchDatabaseOperation = try features.instance()
     let resourceEditPreparation: ResourceEditPreparation = try features.instance()
+    let metadataSettings: MetadataSettingsService = try features.instance()
     let randomness: OSRandomness = features.instance()
 
     @Sendable nonisolated func storedAvailability() async throws -> PasskeyAvailability {
@@ -51,6 +53,9 @@ extension PasskeyCredentials {
           type.specification.slug == .v5Passkey && !type.isDeleted
         })
       else { return .unsupportedServer }
+      // v4 as the default resource types does not switch passkeys off, only disallowing v5 creation does
+      guard metadataSettings.typesSettings().allowCreationOfV5Resources
+      else { return .v5CreationNotAllowed }
       return .available
     }
 
@@ -66,7 +71,7 @@ extension PasskeyCredentials {
       account.isServer(relyingPartyID: relyingPartyID)
     }
 
-    // domains are case-insensitive, the stored relying party ID keeps the case given at registration
+    // domains are case-insensitive, passkeys may also be stored by other clients
     @Sendable nonisolated func isSameRelyingParty(
       _ stored: String,
       _ requested: String
@@ -111,24 +116,28 @@ extension PasskeyCredentials {
         using: &generator
       )
       let credentialID: String = registration.credentialID.base64URLEncodedString()
+      // stored in lowercase as required by the resource type, the attestation keeps the requested ID
+      let storedRelyingPartyID: String = parameters.relyingPartyID.lowercased()
 
       let editingContext: ResourceEditingContext = try await resourceEditPreparation.prepareNew(
         .v5Passkey,
         .none,
-        URLString(rawValue: "https://\(parameters.relyingPartyID)")
+        URLString(rawValue: "https://\(storedRelyingPartyID)")
       )
       let editFeatures: Features = try await features.branch(
         scope: ResourceEditScope.self,
         context: editingContext
       )
       let resourceEditForm: ResourceEditForm = try await editFeatures.instance()
-      resourceEditForm.update(\.meta.name, to: parameters.relyingPartyID)
+      resourceEditForm.update(\.meta.name, to: storedRelyingPartyID)
       resourceEditForm.update(\.meta.username, to: parameters.userName)
-      resourceEditForm.update(\.meta.rp_id, to: parameters.relyingPartyID)
+      resourceEditForm.update(\.meta.rp_id, to: storedRelyingPartyID)
       resourceEditForm.update(\.meta.credential_id, to: credentialID)
       resourceEditForm.update(\.meta.user_handle, to: parameters.userHandle.base64URLEncodedString())
+      // every passkey created here has PRF secrets
+      resourceEditForm.update(\.meta.prf_support, to: JSON.bool(true))
       resourceEditForm.update(\.secret.resource_type_slug, to: ResourceSpecification.Slug.v5Passkey)
-      resourceEditForm.update(\.secret.rp_id, to: parameters.relyingPartyID)
+      resourceEditForm.update(\.secret.rp_id, to: storedRelyingPartyID)
       resourceEditForm.update(\.secret.credential_id, to: credentialID)
       resourceEditForm.update(\.secret.private_key, to: registration.privateKey.base64URLEncodedString())
       resourceEditForm.update(\.secret.algorithm, to: PasskeyCredential.Algorithm.es256.rawValue)

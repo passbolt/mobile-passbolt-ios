@@ -354,7 +354,8 @@ extension ResourceContextualMenuViewController {
       try await self.navigationToDeleteAlert.perform(
         context: .init(
           resourceID: self.resourceID,
-          passkeyRelyingPartyID: resource.passkeyWarningRelyingPartyID
+          passkeyRelyingPartyID: resource.passkeyWarningRelyingPartyID,
+          passkeySupportsPRF: resource.passkeySupportsPRF
         )
       )
     }

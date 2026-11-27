@@ -31,6 +31,7 @@ public enum KeepassIcons: IconProvider {
   private static let customFieldsIconName: String = "custom_fields"
   private static let notesIconName: String = "notes"
   private static let pinIconName: String = "Numpad"
+  private static let passkeyIconName: String = "passkey"
 
   /// Get all available keepass icon identifiers
   public static var availableIdentifiers: [String] {
@@ -55,6 +56,8 @@ public enum KeepassIcons: IconProvider {
       iconName = Self.notesIconName
     case .v5PinCode:
       iconName = Self.pinIconName
+    case .v5Passkey:
+      iconName = Self.passkeyIconName
     default:
       iconName = Self.passwordIconName
     }

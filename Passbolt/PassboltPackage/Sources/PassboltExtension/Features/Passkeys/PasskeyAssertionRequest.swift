@@ -52,4 +52,14 @@ public struct PasskeyAssertionRequest: Sendable, Equatable {
     self.recordIdentifier = recordIdentifier
     self.prf = prf
   }
+
+  /// Values fit the limits of a stored passkey, checked before the vault is unlocked.
+  public var isWithinLimits: Bool {
+    let isValidCredentialID: (Data) -> Bool = { (credentialID: Data) -> Bool in
+      PasskeyCredential.credentialIDLengthRange.contains(credentialID.count)
+    }
+    return PasskeyCredential.relyingPartyIDLengthRange.contains(self.relyingPartyID.utf8.count)
+      && self.allowedCredentialIDs.allSatisfy(isValidCredentialID)
+      && (self.prf?.perCredentialSalts.keys.allSatisfy(isValidCredentialID) ?? true)
+  }
 }

@@ -33,6 +33,8 @@ internal struct ResourceDeleteAlertController: AlertController {
     internal var resourceID: Resource.ID
     /// Relying party of a deleted passkey, none for other resource types.
     internal var passkeyRelyingPartyID: String? = .none
+    /// Deleted passkey answers PRF requests, the data a website encrypted with it may be lost.
+    internal var passkeySupportsPRF: Bool = false
   }
 
   internal let title: Localization.DisplayableString
@@ -55,11 +57,16 @@ internal struct ResourceDeleteAlertController: AlertController {
       // deleting a passkey in Passbolt does not unregister it at the relying party
       if relyingPartyID.isEmpty {
         // the passkey stays registered there all the same, the message just cannot name it
-        self.message = "resource.delete.passkey.message.unknown"
+        self.message =
+          context.passkeySupportsPRF
+          ? "resource.delete.passkey.prf.message.unknown"
+          : "resource.delete.passkey.message.unknown"
       }
       else {
         self.message = .localized(
-          key: "resource.delete.passkey.message",
+          key: context.passkeySupportsPRF
+            ? "resource.delete.passkey.prf.message"
+            : "resource.delete.passkey.message",
           arguments: [relyingPartyID]
         )
       }

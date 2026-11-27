@@ -61,6 +61,11 @@ extension Resource {
     )
   }
 
+  /// Passkey can answer PRF requests, read from metadata. A missing flag means no PRF support.
+  public var passkeySupportsPRF: Bool {
+    self.isPasskey && self.meta.prf_support == .bool(true)
+  }
+
   /// PKCS#8 DER of the ES256 private key, nil if the secret is not fetched or is invalid.
   public var passkeyPrivateKey: Data? {
     // JSON integer only, a numeric string or a float is not a valid algorithm

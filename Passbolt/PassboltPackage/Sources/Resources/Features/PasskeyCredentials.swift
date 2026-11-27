@@ -72,6 +72,8 @@ public enum PasskeyAvailability: Sendable, Equatable {
   /// The server has no active `v5-passkey` resource type - a Passbolt version without passkey support, or the type
   /// was deleted or disabled by the administrator.
   case unsupportedServer
+  /// The organisation does not allow creating v5 resources, existing passkeys can still be used.
+  case v5CreationNotAllowed
 }
 
 public struct PasskeyRegistrationParameters: Sendable, Equatable {
@@ -230,6 +232,9 @@ extension PasskeyCredentialError.Reason {
     switch self {
     case .unavailable(.unsupportedServer):
       return "error.passkey.server.unsupported"
+
+    case .unavailable(.v5CreationNotAllowed):
+      return "error.passkey.v5.creation.not.allowed"
 
     case .unavailable(.available):
       return "error.passkey.unavailable"

@@ -258,7 +258,7 @@ extension Resource {
 
     // try to auto convert if able
     switch specification.content {
-    case .string, .stringEnum, .structure, .pincode:
+    case .string, .stringEnum, .structure, .pincode, .bool:
       self[keyPath: specification.path] = value
       return specification.validator.validate(value)
 

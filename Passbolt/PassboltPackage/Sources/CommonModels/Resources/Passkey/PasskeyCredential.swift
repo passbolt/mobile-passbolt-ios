@@ -50,6 +50,13 @@ public struct PasskeyCredential: Sendable, Equatable {
 
 extension PasskeyCredential {
 
+  // Limits of the `v5-passkey` resource type definition, binary values in bytes before encoding.
+  /// Credential IDs of any authenticator, WebAuthn allows up to 1023 bytes.
+  public static let credentialIDLengthRange: ClosedRange<Int> = 1 ... 1023
+  public static let userHandleLengthRange: ClosedRange<Int> = 1 ... 64
+  public static let relyingPartyIDLengthRange: ClosedRange<Int> = 1 ... 253
+  public static let maxUserNameLength: Int = 255
+
   /// Supported key algorithms, raw values are COSE identifiers.
   public enum Algorithm: Int, Sendable, CaseIterable {
 

@@ -66,6 +66,26 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
     }
   }
 
+  func test_v5Passkey_prfSupport_isOptionalHiddenFlag() {
+    let specification: ResourceFieldSpecification? = self.resourceType.fieldSpecification(for: \.meta.prf_support)
+
+    XCTAssertEqual(specification?.content, .bool)
+    XCTAssertEqual(specification?.required, false)
+    guard case .hidden = specification?.semantics
+    else { return XCTFail("Expected hidden semantics for the PRF support flag") }
+  }
+
+  func test_passkeySupportsPRF_readsMetadataFlag() {
+    var resource: Resource = .init(type: self.resourceType)
+    XCTAssertFalse(resource.passkeySupportsPRF)
+
+    resource.meta.prf_support = .bool(true)
+    XCTAssertTrue(resource.passkeySupportsPRF)
+
+    resource.meta.prf_support = .bool(false)
+    XCTAssertFalse(resource.passkeySupportsPRF)
+  }
+
   func test_v5Passkey_hasNoUndefinedFields() {
     XCTAssertFalse(self.resourceType.containsUndefinedFields)
   }
@@ -180,6 +200,28 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
     XCTAssertNoThrow(try resource.validate(resourceTypes: [self.resourceType]))
   }
 
+  func test_validate_rejectsPasskeyDTO_withPRFSupportNotStoredAsBoolean() throws {
+    // the metadata is replaced below, the helper requires a name
+    var accepted: ResourceDTO = try self.passkeyDTO(metadata: ["name": "webauthn.io"])
+    var rejected: ResourceDTO = accepted
+    let resourceID: Resource.ID = accepted.id
+    let metadata: (JSON) throws -> ResourceMetadataDTO = { (prfSupport: JSON) -> ResourceMetadataDTO in
+      let json: JSON = [
+        "name": "webauthn.io",
+        "rp_id": "webauthn.io",
+        "credential_id": .string(credentialID),
+        "user_handle": "-_8",
+        "prf_support": prfSupport,
+      ]
+      return try .init(resourceId: resourceID, data: JSONEncoder().encode(json))
+    }
+    accepted.metadata = try metadata(true)
+    rejected.metadata = try metadata("true")
+
+    XCTAssertNoThrow(try accepted.validate(resourceTypes: [self.resourceType]))
+    XCTAssertThrowsError(try rejected.validate(resourceTypes: [self.resourceType]))
+  }
+
   func test_validate_rejectsPasskeyDTO_withoutRelyingPartyID() throws {
     let resource: ResourceDTO = try self.passkeyDTO(
       metadata: [
@@ -207,6 +249,27 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
 
   func test_validate_acceptsSecret_matchingMetadata() {
     XCTAssertNoThrow(try self.passkeyWithSecret().validate())
+  }
+
+  func test_validate_acceptsEmptyUsername() {
+    var resource: Resource = self.passkeyWithSecret()
+    resource.meta.username = .string("")
+
+    XCTAssertNoThrow(try resource.validate())
+  }
+
+  func test_validate_acceptsPRFSupportFlag() {
+    var resource: Resource = self.passkeyWithSecret()
+    resource.meta.prf_support = .bool(true)
+
+    XCTAssertNoThrow(try resource.validate())
+  }
+
+  func test_validate_rejectsPRFSupport_notStoredAsBoolean() {
+    var resource: Resource = self.passkeyWithSecret()
+    resource.meta.prf_support = .string("true")
+
+    XCTAssertThrowsError(try resource.validate())
   }
 
   func test_validate_rejectsSecret_withRelyingPartyIDDifferentFromMetadata() {

@@ -50,6 +50,7 @@ public struct ResourceFieldSpecification {
     case list(maxCount: Int? = .none)
     case structure(Array<ResourceFieldSpecification>)
     case pincode(minLength: Int, maxLength: Int)
+    case bool
   }
 
   public let path: ResourceType.FieldPath
@@ -154,6 +155,9 @@ public struct ResourceFieldSpecification {
           viewingPlaceholder: name.displayableViewingPlaceholder,
           editingPlaceholder: name.displayableEditingPlaceholder
         )
+      case .bool:
+        // flags are not edited, screens present them on their own
+        return .hidden
       }
     }()
   }
@@ -404,6 +408,18 @@ extension ResourceFieldSpecification {
             value: json
           )
       }  // else NOP
+    case .bool:
+      guard case .bool = json
+      else {
+        throw
+          InvalidResourceField
+          .type(
+            specification: self,
+            path: self.path,
+            value: json
+          )
+      }
+
     case .pincode(let minLength, let maxLength):
       guard let stringValue: String = json.stringValue
       else {

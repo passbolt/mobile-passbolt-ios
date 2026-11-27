@@ -93,10 +93,13 @@ import UIKit
   ) {
     guard let applicationExtension: ApplicationExtension = self.applicationExtension
     else { return }
+    let request: PasskeyAssertionRequest = .init(requestParameters)
     applicationExtension
       .requestSuggestions(for: serviceIdentifiers)
-    applicationExtension
-      .requestPasswordOrPasskey(.init(requestParameters))
+    if request.isWithinLimits {
+      applicationExtension
+        .requestPasswordOrPasskey(request)
+    }  // else only passwords are listed, the passkey request can not be answered
     applicationExtension
       .prepareCredentialList()
   }
@@ -109,7 +112,8 @@ import UIKit
       let applicationExtension: ApplicationExtension = self.applicationExtension,
       let passkeyRequest: ASPasskeyCredentialRequest = registrationRequest as? ASPasskeyCredentialRequest,
       let request: PasskeyRegistrationRequest = .init(passkeyRequest),
-      request.acceptsES256
+      request.acceptsES256,
+      request.isWithinLimits
     else {
       return self.extensionContext.cancelRequest(withError: ASExtensionError(.failed))
     }
@@ -138,7 +142,9 @@ import UIKit
     let serviceIdentifier: ASCredentialServiceIdentifier = credentialRequest.credentialIdentity.serviceIdentifier
     let recordIdentifier: String? = credentialRequest.credentialIdentity.recordIdentifier
     if let passkeyRequest: ASPasskeyCredentialRequest = credentialRequest as? ASPasskeyCredentialRequest {
-      guard let request: PasskeyAssertionRequest = .init(passkeyRequest)
+      guard
+        let request: PasskeyAssertionRequest = .init(passkeyRequest),
+        request.isWithinLimits
       else {
         return self.extensionContext.cancelRequest(withError: ASExtensionError(.failed))
       }

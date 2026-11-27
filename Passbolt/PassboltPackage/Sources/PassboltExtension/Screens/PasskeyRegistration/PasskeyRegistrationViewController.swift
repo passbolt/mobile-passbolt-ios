@@ -85,11 +85,13 @@ extension PasskeyRegistrationViewController {
     do {
       try await self.register()
     }
-    catch is CancellationError {
+    catch is CancellationError where Task.isCancelled {
+      // the screen is closing, nothing is left to show;
       // never retried, the resource may already be stored on the server
       // and a second attempt would create another passkey
     }
     catch {
+      // also a cancellation coming from elsewhere, the saving screen has no close button
       let failure: TheError = error.logged()
       self.failure = failure
       let message: DisplayableString = failure.displayableMessage

@@ -21,6 +21,7 @@
 // @since         v1.0
 //
 
+import CommonModels
 import Crypto
 
 import struct Foundation.Data
@@ -66,5 +67,16 @@ public struct PasskeyRegistrationRequest: Sendable, Equatable {
   /// WebAuthn defaults to ES256 and RS256 then.
   public var acceptsES256: Bool {
     PasskeyAuthenticator.supportsES256(self.supportedAlgorithms)
+  }
+
+  /// Values fit the limits of a stored passkey, checked before the vault is unlocked
+  /// so an oversized request does not fail only after the key was generated.
+  public var isWithinLimits: Bool {
+    PasskeyCredential.relyingPartyIDLengthRange.contains(self.relyingPartyID.count)
+      && self.userName.count <= PasskeyCredential.maxUserNameLength
+      && PasskeyCredential.userHandleLengthRange.contains(self.userHandle.count)
+      && self.excludedCredentialIDs.allSatisfy { (credentialID: Data) -> Bool in
+        PasskeyCredential.credentialIDLengthRange.contains(credentialID.count)
+      }
   }
 }

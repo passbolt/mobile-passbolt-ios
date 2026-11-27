@@ -25,24 +25,31 @@ public struct MetadataTypesSettings: Decodable, Sendable, Equatable {
 
   public let defaultResourceTypes: VersionType
   public let allowV4ToV5Upgrade: Bool
+  /// Organisation allows creating v5 resources, independent of the default resource types.
+  public let allowCreationOfV5Resources: Bool
 
   public init(
     defaultResourceTypes: VersionType,
-    allowV4ToV5Upgrade: Bool
+    allowV4ToV5Upgrade: Bool,
+    allowCreationOfV5Resources: Bool = false
   ) {
     self.defaultResourceTypes = defaultResourceTypes
     self.allowV4ToV5Upgrade = allowV4ToV5Upgrade
+    self.allowCreationOfV5Resources = allowCreationOfV5Resources
   }
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     defaultResourceTypes = try container.decode(VersionType.self, forKey: .defaultResourceTypes)
     allowV4ToV5Upgrade = try container.decodeIfPresent(Bool.self, forKey: .allowV4ToV5Upgrade) ?? false
+    allowCreationOfV5Resources =
+      try container.decodeIfPresent(Bool.self, forKey: .allowCreationOfV5Resources) ?? false
   }
 
   private enum CodingKeys: String, CodingKey {
     case defaultResourceTypes = "default_resource_types"
     case allowV4ToV5Upgrade = "allow_v4_v5_upgrade"
+    case allowCreationOfV5Resources = "allow_creation_of_v5_resources"
   }
 
   public enum VersionType: String, Decodable, Sendable {
@@ -54,7 +61,8 @@ public struct MetadataTypesSettings: Decodable, Sendable, Equatable {
 extension MetadataTypesSettings {
   public static let `default`: Self = .init(
     defaultResourceTypes: .v4,
-    allowV4ToV5Upgrade: false
+    allowV4ToV5Upgrade: false,
+    allowCreationOfV5Resources: false
   )
 
   public var defaultResourceTypeSlug: ResourceSpecification.Slug {

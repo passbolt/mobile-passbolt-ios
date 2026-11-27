@@ -14712,6 +14712,17 @@
         }
       }
     },
+    "error.passkey.v5.creation.not.allowed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passkeys cannot be created because your organization does not allow creating v5 resources. Ask your administrator to allow them."
+          }
+        }
+      }
+    },
     "error.qrcode.generation.generic" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39369,6 +39380,28 @@
         }
       }
     },
+    "resource.delete.passkey.prf.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This will permanently remove this passkey from your account. %1$@ keeps trusting this passkey until it is removed there too. Data %1$@ encrypted with this passkey may become permanently inaccessible."
+          }
+        }
+      }
+    },
+    "resource.delete.passkey.prf.message.unknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This will permanently remove this passkey from your account. The website it was created for keeps trusting this passkey until it is removed there too. Data the website encrypted with this passkey may become permanently inaccessible."
+          }
+        }
+      }
+    },
     "resource.delete.succeeded" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -42896,6 +42929,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Code"
+          }
+        }
+      }
+    },
+    "resource.edit.field.prf_support.label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PRF"
           }
         }
       }
@@ -58455,6 +58499,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Немає пароля"
+          }
+        }
+      }
+    },
+    "resource.show.field.prf_support.not.supported" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not supported"
+          }
+        }
+      }
+    },
+    "resource.show.field.prf_support.supported" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supported"
           }
         }
       }

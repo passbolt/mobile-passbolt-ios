@@ -102,6 +102,35 @@ final class ResourceDeleteAlertControllerTests: FeaturesTestCase {
     XCTAssertEqual(tested.message, "resource.delete.passkey.message.unknown")
   }
 
+  func test_message_warnsAboutEncryptedData_forPasskeyWithPRF() throws {
+    let tested: ResourceDeleteAlertController = try self.testedInstance(
+      context: .init(
+        resourceID: .mock_1,
+        passkeyRelyingPartyID: "github.com",
+        passkeySupportsPRF: true
+      )
+    )
+
+    XCTAssertEqual(
+      tested.message?.string(),
+      "This will permanently remove this passkey from your account. "
+        + "github.com keeps trusting this passkey until it is removed there too. "
+        + "Data github.com encrypted with this passkey may become permanently inaccessible."
+    )
+  }
+
+  func test_message_warnsAboutEncryptedData_forPasskeyWithPRFWithoutRelyingParty() throws {
+    let tested: ResourceDeleteAlertController = try self.testedInstance(
+      context: .init(
+        resourceID: .mock_1,
+        passkeyRelyingPartyID: "",
+        passkeySupportsPRF: true
+      )
+    )
+
+    XCTAssertEqual(tested.message, "resource.delete.passkey.prf.message.unknown")
+  }
+
   func test_message_isGeneric_forOtherResources() throws {
     let tested: ResourceDeleteAlertController = try self.testedInstance(
       context: .init(

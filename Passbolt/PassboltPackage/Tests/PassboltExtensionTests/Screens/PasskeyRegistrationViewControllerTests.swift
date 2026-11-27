@@ -246,6 +246,30 @@ final class PasskeyRegistrationViewControllerTests: FeaturesTestCase {
     XCTAssertNil(self.completed.get(\.self))
   }
 
+  func test_activate_showsFailure_whenRegistrationIsCancelledElsewhere() async throws {
+    // e.g. a concurrent session authorization, the screen task itself is not cancelled
+    patch(
+      \PasskeyCredentials.register,
+      with: alwaysThrow(CancellationError())
+    )
+    let reported: CriticalState<Bool> = .init(false)
+    patch(
+      \AutofillExtensionContext.completeWithError,
+      with: { (_: TheError) in
+        reported.set(true)
+      }
+    )
+
+    let tested: PasskeyRegistrationViewController = try self.testedInstance(context: self.request)
+    await tested.activate()
+
+    let state: PasskeyRegistrationViewController.ViewState = await tested.viewState.current
+    guard case .failed = state.phase
+    else { return XCTFail("Expected the failure screen, got \(state.phase).") }
+    tested.closeAfterFailure()
+    XCTAssertTrue(reported.get(\.self))
+  }
+
   func test_closeAfterFailure_reportsFailure_toTheSystem() async throws {
     patch(
       \PasskeyCredentials.register,

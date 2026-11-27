@@ -417,6 +417,8 @@ extension ResourceDetailsViewController {
     for fieldName: ResourceFieldName in ResourceDetailsSectionViewModel.passkeyNotDisplayedFields {
       fieldModelsByName.removeValue(forKey: fieldName)
     }
+    // a flag, not presented by the generic fields
+    resourceSection.fields.append(.passkeyPRFSupport(resource.passkeySupportsPRF))
   }
   else if resource.type.specification.slug != .v5StandaloneNote {
     for fieldName: ResourceFieldName in ResourceDetailsSectionViewModel.passwordSectionFields {
@@ -579,6 +581,36 @@ internal struct ResourceDetailsSectionViewModel: Equatable, Identifiable {
     [
       .totp
     ]
+  }
+}
+
+extension ResourceDetailsFieldViewModel {
+
+  /// Whether a passkey answers PRF requests, shown as text without actions.
+  fileprivate static func passkeyPRFSupport(
+    _ supported: Bool
+  ) -> Self {
+    let value: DisplayableString =
+      supported
+      ? "resource.show.field.prf_support.supported"
+      : "resource.show.field.prf_support.not.supported"
+    return .init(
+      path: \.meta.prf_support,
+      name: ResourceFieldName.passkeyPRFSupport.displayable,
+      value: .selectable(value.string())
+    )
+  }
+
+  private init(
+    path: ResourceType.FieldPath,
+    name: DisplayableString,
+    value: Value
+  ) {
+    self.path = path
+    self.name = name
+    self.value = value
+    self.mainAction = .none
+    self.accessoryAction = .none
   }
 }
 

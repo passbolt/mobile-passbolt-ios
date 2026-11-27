@@ -45,4 +45,28 @@ final class MetadataTypesSettingsTests: XCTestCase {
 
     XCTAssertEqual(settings.defaultTOTPResourceTypeSlug, .v5StandaloneTOTP)
   }
+
+  func test_decoding_readsAllowCreationOfV5Resources() throws {
+    let allowed: MetadataTypesSettings = try self.decode(
+      #"{"default_resource_types":"v4","allow_creation_of_v5_resources":true}"#
+    )
+    let notAllowed: MetadataTypesSettings = try self.decode(
+      #"{"default_resource_types":"v5","allow_creation_of_v5_resources":false}"#
+    )
+
+    XCTAssertTrue(allowed.allowCreationOfV5Resources)
+    XCTAssertFalse(notAllowed.allowCreationOfV5Resources)
+  }
+
+  func test_decoding_doesNotAllowCreationOfV5Resources_whenMissing() throws {
+    let settings: MetadataTypesSettings = try self.decode(#"{"default_resource_types":"v5"}"#)
+
+    XCTAssertFalse(settings.allowCreationOfV5Resources)
+  }
+
+  private func decode(
+    _ json: String
+  ) throws -> MetadataTypesSettings {
+    try JSONDecoder().decode(MetadataTypesSettings.self, from: Data(json.utf8))
+  }
 }
