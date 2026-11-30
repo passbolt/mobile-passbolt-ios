@@ -93,7 +93,8 @@ final class SessionConfigurationLoaderTests: FeaturesTestCase {
             passwordPolicies: .none,
             passwordPoliciesUpdate: .none,
             metadata: .none,
-            passwordExpiry: .none
+            passwordExpiry: .none,
+            passkeys: .none
           )
         )
       )
@@ -105,6 +106,42 @@ final class SessionConfigurationLoaderTests: FeaturesTestCase {
       try await feature.sessionConfiguration(),
       isEqual: .default
     )
+  }
+
+  func test_sessionConfiguration_interceptsPasskeys_whenServerSendsNoSetting() async throws {
+    patch(
+      \Session.currentAccount,
+      with: always(.mock_ada)
+    )
+    patch(
+      \ServerConfigurationFetchNetworkOperation.execute,
+      with: always(ServerConfiguration.mock_default)
+    )
+    let feature: SessionConfigurationLoader = try self.testedInstance()
+
+    let configuration: SessionConfiguration = try await feature.sessionConfiguration()
+
+    XCTAssertTrue(configuration.passkeys.interceptionEnabled)
+  }
+
+  func test_sessionConfiguration_disablesPasskeysInterception_whenServerSwitchesItOff() async throws {
+    patch(
+      \Session.currentAccount,
+      with: always(.mock_ada)
+    )
+    patch(
+      \ServerConfigurationFetchNetworkOperation.execute,
+      with: always(
+        ServerConfiguration.mock_default.with { (configuration: inout ServerConfiguration) in
+          configuration.plugins.passkeys = .init(interceptionEnabled: false)
+        }
+      )
+    )
+    let feature: SessionConfigurationLoader = try self.testedInstance()
+
+    let configuration: SessionConfiguration = try await feature.sessionConfiguration()
+
+    XCTAssertFalse(configuration.passkeys.interceptionEnabled)
   }
 
   func test_sessionConfiguration_matchesLegal_whenLegalAvailable() async throws {
@@ -143,7 +180,8 @@ final class SessionConfigurationLoaderTests: FeaturesTestCase {
               enabled: true
             ),
             metadata: .init(enabled: false),
-            passwordExpiry: .init(enabled: false)
+            passwordExpiry: .init(enabled: false),
+            passkeys: .none
           )
         )
       )
@@ -175,7 +213,8 @@ final class SessionConfigurationLoaderTests: FeaturesTestCase {
           passwordPoliciesUpdateEnabled: true
         ),
         metadata: .init(enabled: false),
-        passwordExpiry: .init(enabled: false)
+        passwordExpiry: .init(enabled: false),
+        passkeys: .init(interceptionEnabled: true)
       )
     )
   }
@@ -216,7 +255,8 @@ final class SessionConfigurationLoaderTests: FeaturesTestCase {
               enabled: true
             ),
             metadata: .init(enabled: true),
-            passwordExpiry: .init(enabled: false)
+            passwordExpiry: .init(enabled: false),
+            passkeys: .none
           )
         )
       )
@@ -248,7 +288,8 @@ final class SessionConfigurationLoaderTests: FeaturesTestCase {
           passwordPoliciesUpdateEnabled: true
         ),
         metadata: .init(enabled: true),
-        passwordExpiry: .init(enabled: false)
+        passwordExpiry: .init(enabled: false),
+        passkeys: .init(interceptionEnabled: true)
       )
     )
   }
@@ -277,7 +318,8 @@ final class SessionConfigurationLoaderTests: FeaturesTestCase {
             passwordPolicies: .none,
             passwordPoliciesUpdate: .none,
             metadata: .none,
-            passwordExpiry: .none
+            passwordExpiry: .none,
+            passkeys: .none
           )
         )
       )
@@ -333,7 +375,8 @@ final class SessionConfigurationLoaderTests: FeaturesTestCase {
             metadata: .init(
               enabled: false
             ),
-            passwordExpiry: .init(enabled: false)
+            passwordExpiry: .init(enabled: false),
+            passkeys: .none
           )
         )
       )
@@ -379,7 +422,8 @@ final class SessionConfigurationLoaderTests: FeaturesTestCase {
         metadata: .init(
           enabled: false
         ),
-        passwordExpiry: .init(enabled: false)
+        passwordExpiry: .init(enabled: false),
+        passkeys: .init(interceptionEnabled: true)
       )
     )
   }
@@ -426,7 +470,8 @@ final class SessionConfigurationLoaderTests: FeaturesTestCase {
             passwordPolicies: .none,
             passwordPoliciesUpdate: .none,
             metadata: .none,
-            passwordExpiry: .init(enabled: false)
+            passwordExpiry: .init(enabled: false),
+            passkeys: .none
           )
         )
       )

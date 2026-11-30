@@ -14646,6 +14646,17 @@
         }
       }
     },
+    "error.passkey.disabled.by.administrator" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passkeys in AutoFill are turned off by your administrator. Your passkeys are still available in the Passbolt app."
+          }
+        }
+      }
+    },
     "error.passkey.metadata.key.unavailable" : {
       "extractionState" : "manual",
       "localizations" : {

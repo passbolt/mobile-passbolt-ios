@@ -120,7 +120,8 @@ extension TermsAndLicensesViewController {
             passwordPoliciesUpdateEnabled: false
           ),
           metadata: .init(enabled: false),
-          passwordExpiry: .init(enabled: false)
+          passwordExpiry: .init(enabled: false),
+          passkeys: .init(interceptionEnabled: true)
         )
       )
     )

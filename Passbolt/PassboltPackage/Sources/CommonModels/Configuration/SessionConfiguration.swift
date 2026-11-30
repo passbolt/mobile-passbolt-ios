@@ -33,6 +33,7 @@ public struct SessionConfiguration {
   public var passwordPolicies: PasswordPoliciesFeatureConfiguration
   public var metadata: MetadataFeatureConfiguration
   public var passwordExpiry: PasswordExpiryFeatureConfiguration
+  public var passkeys: PasskeysFeatureConfiguration
 
   public init(
     termsURL: URLString?,
@@ -43,7 +44,8 @@ public struct SessionConfiguration {
     share: ShareFeatureConfiguration,
     passwordPolicies: PasswordPoliciesFeatureConfiguration,
     metadata: MetadataFeatureConfiguration,
-    passwordExpiry: PasswordExpiryFeatureConfiguration
+    passwordExpiry: PasswordExpiryFeatureConfiguration,
+    passkeys: PasskeysFeatureConfiguration
   ) {
     self.termsURL = termsURL
     self.privacyPolicyURL = privacyPolicyURL
@@ -54,6 +56,7 @@ public struct SessionConfiguration {
     self.passwordPolicies = passwordPolicies
     self.metadata = metadata
     self.passwordExpiry = passwordExpiry
+    self.passkeys = passkeys
   }
 }
 
@@ -84,7 +87,8 @@ extension SessionConfiguration {
         passwordPoliciesUpdateEnabled: false
       ),
       metadata: .init(enabled: false),
-      passwordExpiry: .init(enabled: false)
+      passwordExpiry: .init(enabled: false),
+      passkeys: .init(interceptionEnabled: true)
     )
   }
 }

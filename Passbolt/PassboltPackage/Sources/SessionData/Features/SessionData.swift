@@ -38,19 +38,24 @@ public struct SessionData: Sendable {
   /// pay for a full session refresh (metadata, folders and every resource) to see a newly invited user.
   public var refreshUsersAndGroups: @Sendable () async throws -> Void
   public var updateResource: @Sendable (ResourceDTO) async throws -> Void
+  /// AutoFill answers passkey requests. Read from the server at sign in and again by every full refresh,
+  /// the administrator can switch it off during a session.
+  public var passkeysInterceptionEnabled: @Sendable () -> Bool
 
   public init(
     lastUpdate: AnyUpdatable<Timestamp>,
     refreshProgress: AnyUpdatable<Double?>,
     refreshIfNeeded: @escaping @Sendable () async throws -> Void,
     refreshUsersAndGroups: @escaping @Sendable () async throws -> Void,
-    updateResource: @escaping @Sendable (ResourceDTO) async throws -> Void
+    updateResource: @escaping @Sendable (ResourceDTO) async throws -> Void,
+    passkeysInterceptionEnabled: @escaping @Sendable () -> Bool
   ) {
     self.lastUpdate = lastUpdate
     self.refreshProgress = refreshProgress
     self.refreshIfNeeded = refreshIfNeeded
     self.refreshUsersAndGroups = refreshUsersAndGroups
     self.updateResource = updateResource
+    self.passkeysInterceptionEnabled = passkeysInterceptionEnabled
   }
 }
 
@@ -63,7 +68,8 @@ extension SessionData: LoadableFeature {
       refreshProgress: PlaceholderUpdatable().asAnyUpdatable(),
       refreshIfNeeded: unimplemented0(),
       refreshUsersAndGroups: unimplemented0(),
-      updateResource: unimplemented1()
+      updateResource: unimplemented1(),
+      passkeysInterceptionEnabled: unimplemented0()
     )
   }
   #endif

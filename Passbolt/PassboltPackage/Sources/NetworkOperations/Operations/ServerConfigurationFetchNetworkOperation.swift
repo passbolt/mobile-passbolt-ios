@@ -141,6 +141,7 @@ extension ServerConfiguration {
     public var passwordPoliciesUpdate: PasswordPoliciesUpdate?
     public var metadata: Metadata?
     public var passwordExpiry: PasswordExpiry?
+    public var passkeys: Passkeys?
 
     public init(
       passwordPreview: PasswordPreview?,
@@ -151,7 +152,8 @@ extension ServerConfiguration {
       passwordPolicies: PasswordPolicies?,
       passwordPoliciesUpdate: PasswordPoliciesUpdate?,
       metadata: Metadata?,
-      passwordExpiry: PasswordExpiry?
+      passwordExpiry: PasswordExpiry?,
+      passkeys: Passkeys?
     ) {
       self.passwordPreview = passwordPreview
       self.folders = folders
@@ -162,6 +164,7 @@ extension ServerConfiguration {
       self.passwordPoliciesUpdate = passwordPoliciesUpdate
       self.metadata = metadata
       self.passwordExpiry = passwordExpiry
+      self.passkeys = passkeys
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -175,6 +178,7 @@ extension ServerConfiguration {
       case passwordPoliciesUpdate = "passwordPoliciesUpdate"
       case metadata = "metadata"
       case passwordExpiry = "passwordExpiry"
+      case passkeys = "passkeys"
     }
   }
 }
@@ -275,6 +279,31 @@ extension ServerConfiguration.Plugins {
 
     public init(enabled: Bool) {
       self.enabled = enabled
+    }
+  }
+
+  public struct Passkeys: Decodable, Sendable {
+
+    /// Kill switch of passkeys in AutoFill, missing on servers sending no value.
+    public var interceptionEnabled: Bool?
+
+    public init(
+      interceptionEnabled: Bool?
+    ) {
+      self.interceptionEnabled = interceptionEnabled
+    }
+
+    public init(
+      from decoder: Decoder
+    ) throws {
+      let container: KeyedDecodingContainer<CodingKeys> = try decoder.container(keyedBy: CodingKeys.self)
+      // a value of another type falls back to the default instead of failing the whole configuration
+      self.interceptionEnabled = try? container.decodeIfPresent(Bool.self, forKey: .interceptionEnabled)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+
+      case interceptionEnabled = "interceptionEnabled"
     }
   }
 }

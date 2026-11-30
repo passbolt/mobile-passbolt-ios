@@ -69,6 +69,8 @@ extension PasskeyCredentials: LoadableFeature {
 public enum PasskeyAvailability: Sendable, Equatable {
 
   case available
+  /// The administrator switched passkeys in AutoFill off, existing passkeys stay visible and manageable in the app.
+  case disabledByAdministrator
   /// The server has no active `v5-passkey` resource type - a Passbolt version without passkey support, or the type
   /// was deleted or disabled by the administrator.
   case unsupportedServer
@@ -232,6 +234,9 @@ extension PasskeyCredentialError.Reason {
 
   fileprivate var displayable: DisplayableString {
     switch self {
+    case .unavailable(.disabledByAdministrator):
+      return "error.passkey.disabled.by.administrator"
+
     case .unavailable(.unsupportedServer):
       return "error.passkey.server.unsupported"
 

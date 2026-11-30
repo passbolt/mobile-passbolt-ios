@@ -36,6 +36,11 @@ final class SessionDataAutofillIdentitiesTests: FeaturesTestCase {
       { $0.usePassboltSessionData() },
       for: SessionData.self
     )
+    // every full refresh reads the passkey setting again
+    patch(
+      \ServerConfigurationFetchNetworkOperation.execute,
+      with: always(ServerConfiguration.mock_default)
+    )
     set(
       SessionScope.self,
       context: .init(
@@ -508,6 +513,167 @@ final class SessionDataAutofillIdentitiesTests: FeaturesTestCase {
     let feature: SessionData = try self.testedInstance()
     try await feature.refreshIfNeeded()
   }
+
+  func test_refreshIfNeeded_registersOnlyOneTimeCodeIdentities_whenPasskeysInterceptionDisabled() async throws {
+    patch(
+      \ServerConfigurationFetchNetworkOperation.execute,
+      with: always(
+        ServerConfiguration.mock_default.with { (configuration: inout ServerConfiguration) in
+          configuration.plugins.passkeys = .init(interceptionEnabled: false)
+        }
+      )
+    )
+    patch(
+      \ResourcesListFetchDatabaseOperation.execute,
+      with: always([.mockTOTP(id: .mock_1, name: "TOTP", uris: ["https://example.com"])])
+    )
+    patch(
+      \PasskeysFetchDatabaseOperation.execute,
+      with: always([PasskeyCredentialDSV.mock_webauthn])
+    )
+    let registered: CriticalState<Array<OSCredentialIdentityStore.CredentialIdentity>?> = .init(.none)
+    patch(
+      \OSCredentialIdentityStore.replaceIdentities,
+      with: { (identities: Array<OSCredentialIdentityStore.CredentialIdentity>) in
+        registered.set(identities)
+      }
+    )
+
+    let feature: SessionData = try self.testedInstance()
+    try await feature.refreshIfNeeded()
+
+    XCTAssertEqual(
+      registered.get(\.self),
+      [
+        .oneTimeCode(
+          domain: "example.com",
+          label: "TOTP",
+          recordIdentifier: CredentialRecordIdentifier(
+            accountID: Account.mock_ada.localID,
+            resourceID: .mock_1
+          )
+          .rawValue
+        )
+      ],
+      "Passkeys switched off by the administrator are removed from the store, one-time codes stay"
+    )
+    XCTAssertFalse(feature.passkeysInterceptionEnabled())
+  }
+
+  func test_refreshIfNeeded_registersPasskeyIdentities_whenInterceptionEnabledDuringSession() async throws {
+    // signed in while the setting was off
+    set(
+      SessionScope.self,
+      context: .init(
+        account: .mock_ada,
+        configuration: .mock_default.with { (configuration: inout SessionConfiguration) in
+          configuration.metadata = .init(enabled: false)
+          configuration.passkeys = .init(interceptionEnabled: false)
+        }
+      )
+    )
+    patch(
+      \PasskeysFetchDatabaseOperation.execute,
+      with: always([PasskeyCredentialDSV.mock_webauthn])
+    )
+    let registered: CriticalState<Array<OSCredentialIdentityStore.CredentialIdentity>?> = .init(.none)
+    patch(
+      \OSCredentialIdentityStore.replaceIdentities,
+      with: { (identities: Array<OSCredentialIdentityStore.CredentialIdentity>) in
+        registered.set(identities)
+      }
+    )
+
+    let feature: SessionData = try self.testedInstance()
+    try await feature.refreshIfNeeded()
+
+    XCTAssertEqual(
+      registered.get(\.self),
+      [
+        .passkey(
+          relyingPartyID: "webauthn.io",
+          userName: "alice",
+          credentialID: Data([0x01, 0x02]),
+          userHandle: Data([0xFB, 0xFF]),
+          recordIdentifier: CredentialRecordIdentifier(
+            accountID: Account.mock_ada.localID,
+            resourceID: .mock_2
+          )
+          .rawValue
+        )
+      ],
+      "A setting switched back on applies with the next refresh, without signing in again"
+    )
+    XCTAssertTrue(feature.passkeysInterceptionEnabled())
+  }
+
+  func test_refreshIfNeeded_keepsPasskeysInterceptionSetting_whenFetchingSettingsFails() async throws {
+    set(
+      SessionScope.self,
+      context: .init(
+        account: .mock_ada,
+        configuration: .mock_default.with { (configuration: inout SessionConfiguration) in
+          configuration.metadata = .init(enabled: false)
+          configuration.passkeys = .init(interceptionEnabled: false)
+        }
+      )
+    )
+    let fetches: CriticalState<Int> = .init(0)
+    patch(
+      \ServerConfigurationFetchNetworkOperation.execute,
+      with: { (_: Void) -> ServerConfiguration in
+        fetches.access { (count: inout Int) in count += 1 }
+        throw MockIssue.error()
+      }
+    )
+
+    let feature: SessionData = try self.testedInstance()
+    try await feature.refreshIfNeeded()
+
+    XCTAssertGreaterThan(fetches.get(\.self), 0, "The refresh should read the setting again")
+    XCTAssertFalse(
+      feature.passkeysInterceptionEnabled(),
+      "A failed fetch must not switch passkeys back on"
+    )
+  }
+
+  func test_refreshIfNeeded_removesPasskeyIdentities_whenInterceptionDisabled_andResourcesRefreshFails() async throws {
+    patch(
+      \ServerConfigurationFetchNetworkOperation.execute,
+      with: always(
+        ServerConfiguration.mock_default.with { (configuration: inout ServerConfiguration) in
+          configuration.plugins.passkeys = .init(interceptionEnabled: false)
+        }
+      )
+    )
+    patch(
+      \ResourceUpdater.updateResources,
+      with: { _, _ in
+        throw MockIssue.error()
+      }
+    )
+    patch(
+      \PasskeysFetchDatabaseOperation.execute,
+      with: always([PasskeyCredentialDSV.mock_webauthn])
+    )
+    let replaced: XCTestExpectation = expectation(description: "Identities replaced without passkeys")
+    replaced.assertForOverFulfill = false
+    patch(
+      \OSCredentialIdentityStore.replaceIdentities,
+      with: { (identities: Array<OSCredentialIdentityStore.CredentialIdentity>) in
+        XCTAssertEqual(identities, [], "Passkeys switched off must leave the store")
+        replaced.fulfill()
+      }
+    )
+
+    let feature: SessionData = try self.testedInstance()
+    await verifyIf(
+      try await feature.refreshIfNeeded(),
+      throws: MockIssue.self
+    )
+
+    await fulfillment(of: [replaced], timeout: 1.0)
+  }
 }
 
 extension ResourceListItemDSV {
@@ -528,4 +694,18 @@ extension ResourceListItemDSV {
       icon: .none
     )
   }
+}
+
+extension PasskeyCredentialDSV {
+
+  fileprivate static let mock_webauthn: Self = .init(
+    resourceID: .mock_2,
+    name: "webauthn.io",
+    passkey: .init(
+      relyingPartyID: "webauthn.io",
+      credentialID: Data([0x01, 0x02]),
+      userHandle: Data([0xFB, 0xFF]),
+      userName: "alice"
+    )
+  )
 }

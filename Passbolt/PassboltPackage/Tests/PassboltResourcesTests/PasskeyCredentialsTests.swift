@@ -67,6 +67,127 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
         return rng.next()
       }
     )
+    patch(
+      \SessionData.passkeysInterceptionEnabled,
+      with: always(true)
+    )
+  }
+
+  // MARK: - Administrator kill switch
+
+  func test_availability_isDisabledByAdministrator_beforeOtherChecks() async throws {
+    patch(
+      \SessionData.passkeysInterceptionEnabled,
+      with: always(false)
+    )
+    // a server without the passkey type would otherwise be reported
+    patch(
+      \ResourceTypesFetchDatabaseOperation.execute,
+      with: always([.mock_v5_default])
+    )
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+    let availability: PasskeyAvailability = try await feature.availability()
+
+    XCTAssertEqual(availability, .disabledByAdministrator)
+  }
+
+  func test_availability_readsSettingUpdatedByRefresh() async throws {
+    let interceptionEnabled: CriticalState<Bool> = .init(true)
+    patch(
+      \SessionData.refreshIfNeeded,
+      with: {
+        // the administrator switched passkeys off since the last refresh
+        interceptionEnabled.set(false)
+      }
+    )
+    patch(
+      \SessionData.passkeysInterceptionEnabled,
+      with: { () -> Bool in
+        interceptionEnabled.get()
+      }
+    )
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+    let availability: PasskeyAvailability = try await feature.availability()
+
+    XCTAssertEqual(availability, .disabledByAdministrator)
+  }
+
+  func test_register_throwsDisabledByAdministrator_withoutPreparingResource() async throws {
+    patch(
+      \SessionData.passkeysInterceptionEnabled,
+      with: always(false)
+    )
+    patch(
+      \ResourceEditPreparation.prepareNew,
+      with: { (_: ResourceSpecification.Slug, _: ResourceFolder.ID?, _: URLString?) -> ResourceEditingContext in
+        XCTFail("Passkey resource should not be prepared when passkeys are switched off.")
+        throw MockIssue.error()
+      }
+    )
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+
+    await self.verifyPasskeyError(
+      .unavailable(.disabledByAdministrator),
+      try await feature.register(registrationParameters())
+    )
+  }
+
+  func test_register_throwsDisabledByAdministrator_whenRefreshFails() async throws {
+    // e.g. offline, the setting known from the last refresh is still reported
+    patch(
+      \SessionData.passkeysInterceptionEnabled,
+      with: always(false)
+    )
+    patch(
+      \SessionData.refreshIfNeeded,
+      with: alwaysThrow(MockIssue.error())
+    )
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+
+    await self.verifyPasskeyError(
+      .unavailable(.disabledByAdministrator),
+      try await feature.register(registrationParameters())
+    )
+  }
+
+  func test_matching_returnsNothing_whenDisabledByAdministrator() async throws {
+    patch(
+      \SessionData.passkeysInterceptionEnabled,
+      with: always(false)
+    )
+    self.useStoredPasskeys([
+      passkeyItem(.mock_1, relyingPartyID: "webauthn.io", credentialID: Data([0x01]))
+    ])
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+    let passkeys: Array<PasskeyCredentialDSV> = try await feature.matching(assertionParameters())
+
+    XCTAssertTrue(passkeys.isEmpty)
+  }
+
+  func test_signAssertion_throwsDisabledByAdministrator_withoutFetchingSecret() async throws {
+    patch(
+      \SessionData.passkeysInterceptionEnabled,
+      with: always(false)
+    )
+    patch(
+      \ResourceController.fetchSecretIfNeeded,
+      with: { (_: Bool) -> JSON in
+        XCTFail("Secret should not be fetched when passkeys are switched off.")
+        throw MockIssue.error()
+      }
+    )
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+
+    await self.verifyPasskeyError(
+      .unavailable(.disabledByAdministrator),
+      try await feature.signAssertion(.mock_1, assertionParameters())
+    )
   }
 
   // MARK: - Availability

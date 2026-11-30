@@ -36,6 +36,11 @@ final class SessionDataRefreshTests: FeaturesTestCase {
       { $0.usePassboltSessionData() },
       for: SessionData.self
     )
+    // every full refresh reads the passkey setting again
+    patch(
+      \ServerConfigurationFetchNetworkOperation.execute,
+      with: always(ServerConfiguration.mock_default)
+    )
     set(
       SessionScope.self,
       context: .init(

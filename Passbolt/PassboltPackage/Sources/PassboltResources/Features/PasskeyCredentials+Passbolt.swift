@@ -48,6 +48,9 @@ extension PasskeyCredentials {
     let randomness: OSRandomness = features.instance()
 
     @Sendable nonisolated func storedAvailability() async throws -> PasskeyAvailability {
+      // checked first, the administrator's decision applies whatever else the server supports
+      guard sessionData.passkeysInterceptionEnabled()
+      else { return .disabledByAdministrator }
       let resourceTypes: Array<ResourceType> = try await resourceTypesFetchDatabaseOperation()
       guard
         resourceTypes.contains(where: { (type: ResourceType) -> Bool in
@@ -96,7 +99,11 @@ extension PasskeyCredentials {
       // data was refreshed by the availability check, which precedes every registration;
       // refreshed again if that check failed and stored data does not confirm passkey support
       var currentAvailability: PasskeyAvailability = try await storedAvailability()
-      if currentAvailability != .available {
+      if currentAvailability == .disabledByAdministrator {
+        // the known refusal is shown even when the refresh fails, e.g. offline
+        currentAvailability = (try? await availability()) ?? currentAvailability
+      }
+      else if currentAvailability != .available {
         currentAvailability = try await availability()
       }  // else stored data is enough
       guard currentAvailability == .available
@@ -192,7 +199,11 @@ extension PasskeyCredentials {
     @Sendable nonisolated func matching(
       _ parameters: PasskeyAssertionParameters
     ) async throws -> Array<PasskeyCredentialDSV> {
-      try await passkeysFetchDatabaseOperation()
+      // no passkey is offered, lists keep showing other resources
+      guard sessionData.passkeysInterceptionEnabled()
+      else { return .init() }
+
+      return try await passkeysFetchDatabaseOperation()
         .filter { (item: PasskeyCredentialDSV) -> Bool in
           accepts(item.passkey, parameters)
         }
@@ -202,6 +213,9 @@ extension PasskeyCredentials {
       _ resourceID: Resource.ID,
       _ parameters: PasskeyAssertionParameters
     ) async throws -> PasskeyAssertionOutcome {
+      guard sessionData.passkeysInterceptionEnabled()
+      else { throw PasskeyCredentialError.error(.unavailable(.disabledByAdministrator)) }
+
       // rejected before the secret is fetched, `accepts` below checks it again together with the other rules
       guard !isOwnPassboltServer(parameters.relyingPartyID)
       else { throw PasskeyCredentialError.error(.requestMismatch) }

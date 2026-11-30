@@ -58,6 +58,7 @@ extension SessionData {
     let resourcesListFetchDatabaseOperation: ResourcesListFetchDatabaseOperation = try features.instance()
     let passkeysFetchDatabaseOperation: PasskeysFetchDatabaseOperation = try features.instance()
     let credentialIdentityStore: OSCredentialIdentityStore = features.instance()
+    let serverConfigurationFetchNetworkOperation: ServerConfigurationFetchNetworkOperation = try features.instance()
 
     // when diffing endpoint becomes available
     // we could store last update time and reuse it to avoid
@@ -69,6 +70,8 @@ extension SessionData {
 
     let refreshTask: CriticalState<Task<Void, Error>?> = .init(.none)
     let usersAndGroupsRefreshTask: CriticalState<Task<Void, Error>?> = .init(.none)
+    // configuration of the session scope is fixed at sign in, the refresh keeps this value current
+    let passkeysInterceptionEnabled: CriticalState<Bool> = .init(configuration.passkeys.interceptionEnabled)
 
     Task {  // initial refresh after loading
       do {
@@ -201,7 +204,11 @@ extension SessionData {
     @Sendable nonisolated func loadPasskeyIdentities() async throws
       -> Array<OSCredentialIdentityStore.CredentialIdentity>
     {
-      try await passkeysFetchDatabaseOperation()
+      // switched off by the administrator, the system must not offer passkeys of this account
+      guard passkeysInterceptionEnabled.get()
+      else { return .init() }
+
+      return try await passkeysFetchDatabaseOperation()
         .filter { (item: PasskeyCredentialDSV) -> Bool in
           !account.isServer(relyingPartyID: item.passkey.relyingPartyID)
         }
@@ -266,6 +273,26 @@ extension SessionData {
       catch {
         error.logged()
       }
+    }
+
+    @Sendable nonisolated func refreshPasskeysInterception() async {
+      let enabled: Bool
+      do {
+        let serverConfiguration: ServerConfiguration = try await serverConfigurationFetchNetworkOperation()
+        // servers without the setting intercept passkeys, as the server default does
+        enabled = serverConfiguration.plugins.passkeys?.interceptionEnabled ?? true
+      }
+      catch {
+        error.logged()
+        return
+      }
+      let changed: Bool = passkeysInterceptionEnabled.access { (current: inout Bool) -> Bool in
+        defer { current = enabled }
+        return current != enabled
+      }
+      if changed {
+        await refreshAutofillIdentities()
+      }  // else identities are refreshed with the rest of the data
     }
 
     /// Users and user groups only - everything a recipient picker needs, without the cost of a full refresh.
@@ -347,6 +374,10 @@ extension SessionData {
             async let fetchedUserGroups: Array<UserGroupDTO> = userGroupsFetchNetworkOperation()
             async let fetchedFolders: Array<ResourceFolderDTO> = fetchFolders()
             async let preparedMetadata: Void = prepareMetadata()
+            // unstructured, a failure of the other steps must not cancel it, a changed setting still updates identities
+            let passkeysInterceptionRefresh: Task<Void, Never> = .init {
+              await refreshPasskeysInterception()
+            }
 
             try await refreshUsers(fetchedUsers)
             try await refreshUserGroups(fetchedUserGroups)
@@ -354,6 +385,8 @@ extension SessionData {
             // Metadata keys must be ready before resources are decrypted.
             try await preparedMetadata
             try await refreshResources()
+            // identities follow the current setting, a change is applied without signing in again
+            await passkeysInterceptionRefresh.value
             await refreshAutofillIdentities()
 
             if configuration.metadata.enabled {
@@ -387,7 +420,10 @@ extension SessionData {
       refreshProgress: refreshProgress.asAnyUpdatable(),
       refreshIfNeeded: refreshIfNeeded,
       refreshUsersAndGroups: refreshUsersAndGroups,
-      updateResource: updateResource
+      updateResource: updateResource,
+      passkeysInterceptionEnabled: { () -> Bool in
+        passkeysInterceptionEnabled.get()
+      }
     )
   }
 }

@@ -51,6 +51,11 @@ final class SessionDataRefreshRequestsTests: FeaturesTestCase {
       { $0.usePassboltSessionData() },
       for: SessionData.self
     )
+    // every full refresh reads the passkey setting again
+    patch(
+      \ServerConfigurationFetchNetworkOperation.execute,
+      with: always(ServerConfiguration.mock_default)
+    )
     // Folders enabled so the refresh exercises the folders fetch. Metadata disabled
     // and ResourceUpdater mocked: this is a request-behaviour check, not a benchmark.
     set(

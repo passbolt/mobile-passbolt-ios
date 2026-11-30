@@ -50,7 +50,8 @@ extension SessionConfiguration {
       passwordPoliciesUpdateEnabled: true
     ),
     metadata: .init(enabled: false),
-    passwordExpiry: .init(enabled: false)
+    passwordExpiry: .init(enabled: false),
+    passkeys: .init(interceptionEnabled: true)
   )
 
   public func with(metadataEnabled: Bool) -> Self {

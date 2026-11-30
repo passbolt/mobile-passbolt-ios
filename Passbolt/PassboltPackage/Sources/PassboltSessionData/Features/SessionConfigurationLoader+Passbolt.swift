@@ -101,6 +101,11 @@ extension SessionConfigurationLoader {
         enabled: serverConfiguration.plugins.passwordExpiry?.enabled ?? false
       )
 
+      let passkeys: PasskeysFeatureConfiguration = .init(
+        // servers without the setting intercept passkeys, as the server default does
+        interceptionEnabled: serverConfiguration.plugins.passkeys?.interceptionEnabled ?? true
+      )
+
       var configuration: SessionConfiguration = .init(
         termsURL: serverConfiguration.legal.terms,
         privacyPolicyURL: serverConfiguration.legal.privacyPolicy,
@@ -110,7 +115,8 @@ extension SessionConfigurationLoader {
         share: share,
         passwordPolicies: passwordPolicies,
         metadata: metadata,
-        passwordExpiry: passwordExpiry
+        passwordExpiry: passwordExpiry,
+        passkeys: passkeys
       )
 
       if serverConfiguration.plugins.rbacs?.enabled ?? false {
