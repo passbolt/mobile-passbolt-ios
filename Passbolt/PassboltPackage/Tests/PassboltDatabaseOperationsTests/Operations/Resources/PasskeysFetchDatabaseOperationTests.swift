@@ -126,13 +126,16 @@ final internal class PasskeysFetchDatabaseOperationTests: DatabaseOperationsTest
     credentialID: String? = Data([0x01, 0x02]).base64URLEncodedString()
   ) throws -> ResourceDTO {
     var resource: ResourceDTO = .create(id: id, resourceTypeId: passkeyResourceType.id, name: name)
-    var metadata: Dictionary<String, String> = [
-      "name": name,
-      "username": userName,
-      "rp_id": "webauthn.io",
-      "user_handle": Data([0xFB, 0xFF]).base64URLEncodedString(),
+    var metadata: JSON = [
+      "name": .string(name),
+      "username": .string(userName),
+      "passkey": [
+        "rp_id": "webauthn.io",
+        "user_handle": .string(Data([0xFB, 0xFF]).base64URLEncodedString()),
+        "prf_support": false,
+      ],
     ]
-    metadata["credential_id"] = credentialID
+    metadata.passkey.credential_id = credentialID.map(JSON.string) ?? .null
     resource.metadata = try .init(
       resourceId: id,
       data: try JSONEncoder.default.encode(metadata)

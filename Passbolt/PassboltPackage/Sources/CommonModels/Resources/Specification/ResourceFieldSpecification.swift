@@ -599,20 +599,24 @@ extension ResourceFieldName {
 extension WritableKeyPath where Root == Resource, Value == JSON {
 
   fileprivate var isPasskeyHiddenField: Bool {
-    self == \.secret.resource_type_slug
-      || self == \.secret.private_key
-      || self == \.secret.algorithm
-      || self == \.secret.rp_id
-      || self == \.secret.credential_id
-      || self == \.secret.hmac_credentials
-      || self == \.secret.hmac_credentials.algorithm
-      || self == \.secret.hmac_credentials.cred_with_uv
-      || self == \.secret.hmac_credentials.cred_without_uv
+    self == \.meta.passkey
+      || self == \.secret.username
+      || self == \.secret.passkey
+      || self == \.secret.resource_type_slug
+      || self == \.secret.passkey.private_key
+      || self == \.secret.passkey.algorithm
+      || self == \.secret.passkey.rp_id
+      || self == \.secret.passkey.credential_id
+      || self == \.secret.passkey.user_display_name
+      || self == \.secret.passkey.hmac_credentials
+      || self == \.secret.passkey.hmac_credentials.algorithm
+      || self == \.secret.passkey.hmac_credentials.cred_with_uv
+      || self == \.secret.passkey.hmac_credentials.cred_without_uv
   }
 
   fileprivate var isPasskeyMetaReadOnlyField: Bool {
-    self == \.meta.rp_id
-      || self == \.meta.credential_id
-      || self == \.meta.user_handle
+    self == \.meta.passkey.rp_id
+      || self == \.meta.passkey.credential_id
+      || self == \.meta.passkey.user_handle
   }
 }

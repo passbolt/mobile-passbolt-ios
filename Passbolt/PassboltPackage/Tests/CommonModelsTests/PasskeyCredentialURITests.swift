@@ -79,7 +79,7 @@ final class PasskeyCredentialURITests: XCTestCase {
 
   func test_isMainURIAllowed_limitsPasskeysOnly() {
     var passkey: Resource = .init(type: .init(id: .init(), slug: .v5Passkey))
-    passkey.meta.rp_id = .string("webauthn.io")
+    passkey.meta.passkey.rp_id = .string("webauthn.io")
     passkey[keyPath: \.meta.uris] = .array([.string("https://webauthn.io")])
     XCTAssertTrue(passkey.isMainURIAllowed)
 

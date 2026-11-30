@@ -430,7 +430,8 @@ extension ResourceType {
         self.specification.slug != .v5Passkey,
         let decoded: JSON = try? JSONDecoder.default.decode(JSON.self, from: Data(unstructuredSecret.utf8))
       else { return false }
-      return decoded[keyPath: \.resource_type_slug] == .string(ResourceSpecification.Slug.v5Passkey.rawValue)
+      return decoded[keyPath: \.resource_type_slug]
+        == .string(ResourceSpecification.Slug.v5Passkey.rawValue)
     }
     else {
       let markedSlug: JSON = secret[keyPath: \.resource_type_slug]
@@ -464,9 +465,10 @@ extension ResourceType {
   private func validatePasskeyAlgorithmIsInteger(
     _ resource: Resource
   ) throws {
-    guard case .integer = resource.secret.algorithm
+    guard case .integer = resource.secret.passkey.algorithm
     else {
-      guard let fieldSpecification: ResourceFieldSpecification = self.fieldSpecification(for: \.secret.algorithm)
+      guard
+        let fieldSpecification: ResourceFieldSpecification = self.fieldSpecification(for: \.secret.passkey.algorithm)
       else {
         throw
           InvalidInputData
@@ -476,8 +478,8 @@ extension ResourceType {
         InvalidResourceField
         .type(
           specification: fieldSpecification,
-          path: \.secret.algorithm,
-          value: resource.secret.algorithm
+          path: \.secret.passkey.algorithm,
+          value: resource.secret.passkey.algorithm
         )
     }
   }
@@ -487,8 +489,10 @@ extension ResourceType {
     _ resource: Resource
   ) throws {
     let pairedPaths: Array<(secret: Resource.FieldPath, meta: Resource.FieldPath)> = [
-      (secret: \.secret.rp_id, meta: \.meta.rp_id),
-      (secret: \.secret.credential_id, meta: \.meta.credential_id),
+      (secret: \.secret.passkey.rp_id, meta: \.meta.passkey.rp_id),
+      (secret: \.secret.passkey.credential_id, meta: \.meta.passkey.credential_id),
+      // the metadata user name is always a string, so a missing copy never matches it
+      (secret: \.secret.username, meta: \.meta.username),
     ]
     for paths: (secret: Resource.FieldPath, meta: Resource.FieldPath) in pairedPaths {
       let secretValue: JSON = resource[keyPath: paths.secret]
@@ -499,12 +503,12 @@ extension ResourceType {
       else {
         throw
           InvalidInputData
-          .error(message: "Passkey secret does not match its metadata")
+          .error(message: "Passkey secret is missing or does not match its metadata")
       }
       throw
         InvalidResourceField
         .custom(
-          "Passkey secret does not match its metadata",
+          "Passkey secret is missing or does not match its metadata",
           specification: fieldSpecification,
           path: paths.secret,
           value: secretValue

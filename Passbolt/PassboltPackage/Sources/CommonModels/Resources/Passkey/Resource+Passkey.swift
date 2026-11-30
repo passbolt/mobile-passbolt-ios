@@ -36,7 +36,7 @@ extension Resource {
   public var passkeyWarningRelyingPartyID: String? {
     guard self.isPasskey
     else { return .none }
-    return self.meta.rp_id.stringValue ?? ""
+    return self.meta.passkey.rp_id.stringValue ?? ""
   }
 
   /// Passkey attributes read from metadata, nil if this is not a valid passkey resource.
@@ -44,12 +44,12 @@ extension Resource {
   public var passkey: PasskeyCredential? {
     guard
       self.isPasskey,
-      let relyingPartyID: String = self.meta.rp_id.stringValue,
+      let relyingPartyID: String = self.meta.passkey.rp_id.stringValue,
       !relyingPartyID.isEmpty,
-      let credentialIDString: String = self.meta.credential_id.stringValue,
+      let credentialIDString: String = self.meta.passkey.credential_id.stringValue,
       let credentialID: Data = .init(base64URLEncoded: credentialIDString),
       !credentialID.isEmpty,
-      let userHandleString: String = self.meta.user_handle.stringValue,
+      let userHandleString: String = self.meta.passkey.user_handle.stringValue,
       let userHandle: Data = .init(base64URLEncoded: userHandleString),
       !userHandle.isEmpty
     else { return nil }
@@ -67,14 +67,14 @@ extension Resource {
     else { return true }
     guard
       let uri: String = self[keyPath: \.meta.uris.0].stringValue,
-      let relyingPartyID: String = self.meta.rp_id.stringValue
+      let relyingPartyID: String = self.meta.passkey.rp_id.stringValue
     else { return false }
     return PasskeyCredential.isAllowedURI(uri, relyingPartyID: relyingPartyID)
   }
 
-  /// Passkey can answer PRF requests, read from metadata. A missing flag means no PRF support.
+  /// Passkey can answer PRF requests, read from metadata.
   public var passkeySupportsPRF: Bool {
-    self.isPasskey && self.meta.prf_support == .bool(true)
+    self.isPasskey && self.meta.passkey.prf_support == .bool(true)
   }
 
   /// PKCS#8 DER of the ES256 private key, nil if the secret is not fetched or is invalid.
@@ -82,9 +82,9 @@ extension Resource {
     // JSON integer only, a numeric string or a float is not a valid algorithm
     guard
       self.isPasskey,
-      case .integer(let algorithmIdentifier) = self.secret.algorithm,
+      case .integer(let algorithmIdentifier) = self.secret.passkey.algorithm,
       PasskeyCredential.Algorithm(rawValue: algorithmIdentifier) == .es256,
-      let privateKeyString: String = self.secret.private_key.stringValue
+      let privateKeyString: String = self.secret.passkey.private_key.stringValue
     else { return nil }
     return .init(base64URLEncoded: privateKeyString)
   }
@@ -94,9 +94,9 @@ extension Resource {
   public var passkeyHMACCredentialWithUserVerification: Data? {
     guard
       self.isPasskey,
-      let algorithmName: String = self.secret.hmac_credentials.algorithm.stringValue,
+      let algorithmName: String = self.secret.passkey.hmac_credentials.algorithm.stringValue,
       PasskeyCredential.HMACAlgorithm(rawValue: algorithmName) == .hmacSHA256,
-      let credentialString: String = self.secret.hmac_credentials.cred_with_uv.stringValue,
+      let credentialString: String = self.secret.passkey.hmac_credentials.cred_with_uv.stringValue,
       let credential: Data = .init(base64URLEncoded: credentialString),
       credential.count == 32
     else { return nil }

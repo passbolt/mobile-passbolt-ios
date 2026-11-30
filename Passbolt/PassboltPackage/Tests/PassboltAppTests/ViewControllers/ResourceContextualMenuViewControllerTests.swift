@@ -84,7 +84,7 @@ private func passkey(
   var resource: Resource = .init(id: .mock_1, type: .init(id: .mock_1, slug: .v5Passkey))
   resource.meta.name = .string("webauthn.io")
   resource.meta.username = .string("alice")
-  resource.meta.rp_id = .string("webauthn.io")
+  resource.meta.passkey.rp_id = .string("webauthn.io")
   resource[keyPath: \.meta.uris] = .array([.string(uri)])
   return resource
 }

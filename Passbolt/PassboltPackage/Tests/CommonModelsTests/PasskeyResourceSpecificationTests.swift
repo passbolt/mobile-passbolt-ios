@@ -38,17 +38,21 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
     XCTAssertEqual(ResourceSpecification.specification(for: .v5Passkey).slug, .v5Passkey)
   }
 
-  func test_v5Passkey_secretFields_areHidden() {
+  func test_v5Passkey_passkeyStructuresAndSecretFields_areHidden() {
     let paths: Array<Resource.FieldPath> = [
+      \.meta.passkey,
+      \.secret.username,
+      \.secret.passkey,
       \.secret.resource_type_slug,
-      \.secret.private_key,
-      \.secret.algorithm,
-      \.secret.rp_id,
-      \.secret.credential_id,
-      \.secret.hmac_credentials,
-      \.secret.hmac_credentials.algorithm,
-      \.secret.hmac_credentials.cred_with_uv,
-      \.secret.hmac_credentials.cred_without_uv,
+      \.secret.passkey.private_key,
+      \.secret.passkey.algorithm,
+      \.secret.passkey.rp_id,
+      \.secret.passkey.credential_id,
+      \.secret.passkey.user_display_name,
+      \.secret.passkey.hmac_credentials,
+      \.secret.passkey.hmac_credentials.algorithm,
+      \.secret.passkey.hmac_credentials.cred_with_uv,
+      \.secret.passkey.hmac_credentials.cred_without_uv,
     ]
     for path: Resource.FieldPath in paths {
       guard case .hidden = self.resourceType.fieldSpecification(for: path)?.semantics
@@ -58,7 +62,7 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
 
   func test_v5Passkey_passkeyAttributes_areReadOnly() {
     let paths: Array<Resource.FieldPath> = [
-      \.meta.rp_id, \.meta.credential_id, \.meta.user_handle,
+      \.meta.passkey.rp_id, \.meta.passkey.credential_id, \.meta.passkey.user_handle,
     ]
     for path: Resource.FieldPath in paths {
       guard case .readOnlyText = self.resourceType.fieldSpecification(for: path)?.semantics
@@ -66,11 +70,12 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
     }
   }
 
-  func test_v5Passkey_prfSupport_isOptionalHiddenFlag() {
-    let specification: ResourceFieldSpecification? = self.resourceType.fieldSpecification(for: \.meta.prf_support)
+  func test_v5Passkey_prfSupport_isRequiredHiddenFlag() {
+    let specification: ResourceFieldSpecification? = self.resourceType
+      .fieldSpecification(for: \.meta.passkey.prf_support)
 
     XCTAssertEqual(specification?.content, .bool)
-    XCTAssertEqual(specification?.required, false)
+    XCTAssertEqual(specification?.required, true)
     guard case .hidden = specification?.semantics
     else { return XCTFail("Expected hidden semantics for the PRF support flag") }
   }
@@ -79,10 +84,10 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
     var resource: Resource = .init(type: self.resourceType)
     XCTAssertFalse(resource.passkeySupportsPRF)
 
-    resource.meta.prf_support = .bool(true)
+    resource.meta.passkey.prf_support = .bool(true)
     XCTAssertTrue(resource.passkeySupportsPRF)
 
-    resource.meta.prf_support = .bool(false)
+    resource.meta.passkey.prf_support = .bool(false)
     XCTAssertFalse(resource.passkeySupportsPRF)
   }
 
@@ -90,7 +95,9 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
     for isV5: Bool in [false, true] {
       var resource: Resource = .init(type: .init(id: .init(), specification: .password(isV5: isV5)))
       resource.meta.name = "webauthn.io"
-      resource.secret = .string(#"{"object_type":"PASSBOLT_SECRET_DATA","resource_type_slug":"v5-passkey"}"#)
+      resource.secret = .string(
+        #"{"object_type":"PASSBOLT_SECRET_DATA","resource_type_slug":"v5-passkey"}"#
+      )
 
       XCTAssertThrowsError(try resource.validate()) { (error: Error) in
         XCTAssertTrue(error is InvalidInputData, "Unexpected error: \(error)")
@@ -172,11 +179,11 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
   func test_passkey_decodesMetadataAndSecret() throws {
     var resource: Resource = .init(type: self.resourceType)
     resource.meta.username = .string("alice")
-    resource.meta.rp_id = .string("webauthn.io")
-    resource.meta.credential_id = .string(Data([0x01, 0x02]).base64URLEncodedString())
-    resource.meta.user_handle = .string(Data([0xFB, 0xFF]).base64URLEncodedString())
-    resource.secret.private_key = .string(Data([0x0A]).base64URLEncodedString())
-    resource.secret.algorithm = .integer(-7)
+    resource.meta.passkey.rp_id = .string("webauthn.io")
+    resource.meta.passkey.credential_id = .string(Data([0x01, 0x02]).base64URLEncodedString())
+    resource.meta.passkey.user_handle = .string(Data([0xFB, 0xFF]).base64URLEncodedString())
+    resource.secret.passkey.private_key = .string(Data([0x0A]).base64URLEncodedString())
+    resource.secret.passkey.algorithm = .integer(-7)
 
     XCTAssertEqual(
       resource.passkey,
@@ -192,39 +199,41 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
 
   func test_passkeyPrivateKey_isNil_forUnsupportedAlgorithm() {
     var resource: Resource = .init(type: self.resourceType)
-    resource.secret.private_key = .string(Data([0x0A]).base64URLEncodedString())
-    resource.secret.algorithm = .integer(-257)
+    resource.secret.passkey.private_key = .string(Data([0x0A]).base64URLEncodedString())
+    resource.secret.passkey.algorithm = .integer(-257)
 
     XCTAssertNil(resource.passkeyPrivateKey)
   }
 
   func test_passkeyPrivateKey_isNil_forAlgorithmName() {
     var resource: Resource = .init(type: self.resourceType)
-    resource.secret.private_key = .string(Data([0x0A]).base64URLEncodedString())
-    resource.secret.algorithm = .string("ES256")
+    resource.secret.passkey.private_key = .string(Data([0x0A]).base64URLEncodedString())
+    resource.secret.passkey.algorithm = .string("ES256")
 
     XCTAssertNil(resource.passkeyPrivateKey)
   }
 
   func test_passkeyHMACCredentialWithUserVerification_returnsDecodedCredentialWithUserVerification() {
     var resource: Resource = .init(type: self.resourceType)
-    resource.secret.hmac_credentials = validHMACCredentials
+    resource.secret.passkey.hmac_credentials = validHMACCredentials
 
     XCTAssertEqual(resource.passkeyHMACCredentialWithUserVerification, Data(repeating: 0x03, count: 32))
   }
 
   func test_passkeyHMACCredentialWithUserVerification_isNil_forOtherAlgorithm() {
     var resource: Resource = .init(type: self.resourceType)
-    resource.secret.hmac_credentials = validHMACCredentials
-    resource.secret.hmac_credentials.algorithm = .string("hmac-sha512")
+    resource.secret.passkey.hmac_credentials = validHMACCredentials
+    resource.secret.passkey.hmac_credentials.algorithm = .string("hmac-sha512")
 
     XCTAssertNil(resource.passkeyHMACCredentialWithUserVerification)
   }
 
   func test_passkeyHMACCredentialWithUserVerification_isNil_forOtherLength() {
     var resource: Resource = .init(type: self.resourceType)
-    resource.secret.hmac_credentials = validHMACCredentials
-    resource.secret.hmac_credentials.cred_with_uv = .string(Data(repeating: 0x03, count: 31).base64URLEncodedString())
+    resource.secret.passkey.hmac_credentials = validHMACCredentials
+    resource.secret.passkey.hmac_credentials.cred_with_uv = .string(
+      Data(repeating: 0x03, count: 31).base64URLEncodedString()
+    )
 
     XCTAssertNil(resource.passkeyHMACCredentialWithUserVerification)
   }
@@ -237,16 +246,16 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
 
   func test_passkey_isNil_whenRequiredMetadataIsMissing() {
     let paths: Array<ResourceType.FieldPath> = [
-      \.meta.rp_id,
-      \.meta.credential_id,
-      \.meta.user_handle,
+      \.meta.passkey.rp_id,
+      \.meta.passkey.credential_id,
+      \.meta.passkey.user_handle,
     ]
     for path: ResourceType.FieldPath in paths {
       var resource: Resource = .init(type: self.resourceType)
-      resource.meta.rp_id = .string("webauthn.io")
-      resource.meta.credential_id = .string(Data([0x01, 0x02]).base64URLEncodedString())
-      resource.meta.user_handle = .string(Data([0xFB, 0xFF]).base64URLEncodedString())
-      // missing required fields are initialized as empty strings
+      resource.meta.passkey.rp_id = .string("webauthn.io")
+      resource.meta.passkey.credential_id = .string(Data([0x01, 0x02]).base64URLEncodedString())
+      resource.meta.passkey.user_handle = .string(Data([0xFB, 0xFF]).base64URLEncodedString())
+      // an empty value stands for a missing one
       resource[keyPath: path] = .string("")
 
       XCTAssertNil(resource.passkey, "Expected no passkey without \(path)")
@@ -255,46 +264,42 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
 
   func test_passkey_isNil_forOtherResourceTypes() {
     var resource: Resource = .init(type: .init(id: .init(), slug: .v5Default))
-    resource.meta.rp_id = .string("webauthn.io")
+    resource.meta.passkey.rp_id = .string("webauthn.io")
 
     XCTAssertNil(resource.passkey)
   }
 
   func test_validate_acceptsPasskeyDTO_withPasskeyMetadata() throws {
-    let resource: ResourceDTO = try self.passkeyDTO(
-      metadata: [
-        "name": "webauthn.io",
-        "username": "alice",
-        "rp_id": "webauthn.io",
-        "credential_id": credentialID,
-        "user_handle": "-_8",
-      ]
-    )
+    let resource: ResourceDTO = try self.passkeyDTO(metadata: validPasskeyMetadata)
 
     XCTAssertNoThrow(try resource.validate(resourceTypes: [self.resourceType]))
   }
 
   func test_validate_acceptsPasskeyDTO_withEmptyUsername() throws {
-    let resource: ResourceDTO = try self.passkeyDTO(
-      metadata: [
-        "name": "webauthn.io",
-        "username": "",
-        "rp_id": "webauthn.io",
-        "credential_id": credentialID,
-        "user_handle": "-_8",
-      ]
-    )
+    var metadata: JSON = validPasskeyMetadata
+    metadata.username = ""
+    let resource: ResourceDTO = try self.passkeyDTO(metadata: metadata)
 
     XCTAssertNoThrow(try resource.validate(resourceTypes: [self.resourceType]))
   }
 
   func test_validate_rejectsPasskeyDTO_withoutUsername() throws {
+    var metadata: JSON = validPasskeyMetadata
+    metadata.username = .null
+    let resource: ResourceDTO = try self.passkeyDTO(metadata: metadata)
+
+    XCTAssertThrowsError(try resource.validate(resourceTypes: [self.resourceType]))
+  }
+
+  func test_validate_rejectsPasskeyDTO_withPasskeyAttributesOutsidePasskeyObject() throws {
     let resource: ResourceDTO = try self.passkeyDTO(
       metadata: [
         "name": "webauthn.io",
+        "username": "alice",
         "rp_id": "webauthn.io",
-        "credential_id": credentialID,
+        "credential_id": .string(credentialID),
         "user_handle": "-_8",
+        "prf_support": true,
       ]
     )
 
@@ -319,49 +324,33 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
   }
 
   func test_validate_rejectsPasskeyDTO_withPRFSupportNotStoredAsBoolean() throws {
-    // the metadata is replaced below, the helper requires a name
-    var accepted: ResourceDTO = try self.passkeyDTO(metadata: ["name": "webauthn.io"])
-    var rejected: ResourceDTO = accepted
-    let resourceID: Resource.ID = accepted.id
-    let metadata: (JSON) throws -> ResourceMetadataDTO = { (prfSupport: JSON) -> ResourceMetadataDTO in
-      let json: JSON = [
-        "name": "webauthn.io",
-        "username": "alice",
-        "rp_id": "webauthn.io",
-        "credential_id": .string(credentialID),
-        "user_handle": "-_8",
-        "prf_support": prfSupport,
-      ]
-      return try .init(resourceId: resourceID, data: JSONEncoder().encode(json))
-    }
-    accepted.metadata = try metadata(true)
-    rejected.metadata = try metadata("true")
+    var metadata: JSON = validPasskeyMetadata
+    metadata.passkey.prf_support = "true"
+    let resource: ResourceDTO = try self.passkeyDTO(metadata: metadata)
 
-    XCTAssertNoThrow(try accepted.validate(resourceTypes: [self.resourceType]))
-    XCTAssertThrowsError(try rejected.validate(resourceTypes: [self.resourceType]))
+    XCTAssertThrowsError(try resource.validate(resourceTypes: [self.resourceType]))
+  }
+
+  func test_validate_rejectsPasskeyDTO_withoutPRFSupport() throws {
+    var metadata: JSON = validPasskeyMetadata
+    metadata.passkey.prf_support = .null
+    let resource: ResourceDTO = try self.passkeyDTO(metadata: metadata)
+
+    XCTAssertThrowsError(try resource.validate(resourceTypes: [self.resourceType]))
   }
 
   func test_validate_rejectsPasskeyDTO_withoutRelyingPartyID() throws {
-    let resource: ResourceDTO = try self.passkeyDTO(
-      metadata: [
-        "name": "webauthn.io",
-        "credential_id": credentialID,
-        "user_handle": "-_8",
-      ]
-    )
+    var metadata: JSON = validPasskeyMetadata
+    metadata.passkey.rp_id = .null
+    let resource: ResourceDTO = try self.passkeyDTO(metadata: metadata)
 
     XCTAssertThrowsError(try resource.validate(resourceTypes: [self.resourceType]))
   }
 
   func test_validate_rejectsPasskeyDTO_withShortCredentialID() throws {
-    let resource: ResourceDTO = try self.passkeyDTO(
-      metadata: [
-        "name": "webauthn.io",
-        "rp_id": "webauthn.io",
-        "credential_id": "AQI",
-        "user_handle": "-_8",
-      ]
-    )
+    var metadata: JSON = validPasskeyMetadata
+    metadata.passkey.credential_id = "AQI"
+    let resource: ResourceDTO = try self.passkeyDTO(metadata: metadata)
 
     XCTAssertThrowsError(try resource.validate(resourceTypes: [self.resourceType]))
   }
@@ -373,41 +362,63 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
   func test_validate_acceptsEmptyUsername() {
     var resource: Resource = self.passkeyWithSecret()
     resource.meta.username = .string("")
+    resource.secret.username = .string("")
 
     XCTAssertNoThrow(try resource.validate())
   }
 
   func test_validate_acceptsPRFSupportFlag() {
     var resource: Resource = self.passkeyWithSecret()
-    resource.meta.prf_support = .bool(true)
+    resource.meta.passkey.prf_support = .bool(true)
 
     XCTAssertNoThrow(try resource.validate())
   }
 
+  func test_validate_rejectsMissingPRFSupport() {
+    var resource: Resource = self.passkeyWithSecret()
+    resource.meta.passkey.prf_support = .null
+
+    XCTAssertThrowsError(try resource.validate())
+  }
+
   func test_validate_rejectsPRFSupport_notStoredAsBoolean() {
     var resource: Resource = self.passkeyWithSecret()
-    resource.meta.prf_support = .string("true")
+    resource.meta.passkey.prf_support = .string("true")
 
     XCTAssertThrowsError(try resource.validate())
   }
 
   func test_validate_rejectsSecret_withRelyingPartyIDDifferentFromMetadata() {
     var resource: Resource = self.passkeyWithSecret()
-    resource.secret.rp_id = .string("evil.example")
+    resource.secret.passkey.rp_id = .string("evil.example")
 
     XCTAssertThrowsError(try resource.validate())
   }
 
   func test_validate_rejectsSecret_withCredentialIDDifferentFromMetadata() {
     var resource: Resource = self.passkeyWithSecret()
-    resource.secret.credential_id = .string(otherCredentialID)
+    resource.secret.passkey.credential_id = .string(otherCredentialID)
+
+    XCTAssertThrowsError(try resource.validate())
+  }
+
+  func test_validate_rejectsSecret_withUsernameDifferentFromMetadata() {
+    var resource: Resource = self.passkeyWithSecret()
+    resource.secret.username = .string("mallory")
+
+    XCTAssertThrowsError(try resource.validate())
+  }
+
+  func test_validate_rejectsSecret_withoutUsername() {
+    var resource: Resource = self.passkeyWithSecret()
+    resource.secret.username = .null
 
     XCTAssertThrowsError(try resource.validate())
   }
 
   func test_validate_rejectsSecret_withoutRelyingPartyID() {
     var resource: Resource = self.passkeyWithSecret()
-    resource.secret.rp_id = .null
+    resource.secret.passkey.rp_id = .null
 
     XCTAssertThrowsError(try resource.validate())
   }
@@ -426,9 +437,30 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
     XCTAssertThrowsError(try resource.validate())
   }
 
+  func test_validate_rejectsSecret_withoutPasskeyObject() {
+    var resource: Resource = self.passkeyWithSecret()
+    resource.secret.passkey = .null
+
+    XCTAssertThrowsError(try resource.validate())
+  }
+
+  func test_validate_acceptsUserDisplayName_withinLimit() {
+    var resource: Resource = self.passkeyWithSecret()
+    resource.secret.passkey.user_display_name = .string(String(repeating: "a", count: 255))
+
+    XCTAssertNoThrow(try resource.validate())
+  }
+
+  func test_validate_rejectsUserDisplayName_overLimit() {
+    var resource: Resource = self.passkeyWithSecret()
+    resource.secret.passkey.user_display_name = .string(String(repeating: "a", count: 256))
+
+    XCTAssertThrowsError(try resource.validate())
+  }
+
   func test_validate_rejectsSecret_withAlgorithmName() {
     var resource: Resource = self.passkeyWithSecret()
-    resource.secret.algorithm = .string("ES256")
+    resource.secret.passkey.algorithm = .string("ES256")
 
     XCTAssertThrowsError(try resource.validate())
   }
@@ -437,7 +469,7 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
     let algorithms: Array<JSON> = [.string("-7"), .float(-7.0), .float(-7.5)]
     for algorithm: JSON in algorithms {
       var resource: Resource = self.passkeyWithSecret()
-      resource.secret.algorithm = algorithm
+      resource.secret.passkey.algorithm = algorithm
 
       XCTAssertThrowsError(try resource.validate(), "Expected \(algorithm) to be rejected")
       XCTAssertNil(resource.passkeyPrivateKey, "Expected no private key for \(algorithm)")
@@ -446,23 +478,23 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
 
   func test_validate_rejectsSecret_withOtherAlgorithm() {
     var resource: Resource = self.passkeyWithSecret()
-    resource.secret.algorithm = .integer(-257)
+    resource.secret.passkey.algorithm = .integer(-257)
 
     XCTAssertThrowsError(try resource.validate())
   }
 
   func test_validate_rejectsPrivateKey_outsideLengthLimits() {
     var resource: Resource = self.passkeyWithSecret()
-    resource.secret.private_key = .string(String(repeating: "A", count: 89))
+    resource.secret.passkey.private_key = .string(String(repeating: "A", count: 89))
     XCTAssertThrowsError(try resource.validate())
 
-    resource.secret.private_key = .string(String(repeating: "A", count: 257))
+    resource.secret.passkey.private_key = .string(String(repeating: "A", count: 257))
     XCTAssertThrowsError(try resource.validate())
   }
 
   func test_validate_rejectsPrivateKey_withPadding() {
     var resource: Resource = self.passkeyWithSecret()
-    resource.secret.private_key = .string(String(repeating: "A", count: 98) + "==")
+    resource.secret.passkey.private_key = .string(String(repeating: "A", count: 98) + "==")
 
     XCTAssertThrowsError(try resource.validate())
   }
@@ -470,8 +502,8 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
   func test_validate_rejectsCredentialID_withBase64Characters() {
     var resource: Resource = self.passkeyWithSecret()
     let base64CredentialID: JSON = .string(String(repeating: "+", count: 22))
-    resource.meta.credential_id = base64CredentialID
-    resource.secret.credential_id = base64CredentialID
+    resource.meta.passkey.credential_id = base64CredentialID
+    resource.secret.passkey.credential_id = base64CredentialID
 
     XCTAssertThrowsError(try resource.validate())
   }
@@ -480,15 +512,15 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
     var resource: Resource = self.passkeyWithSecret()
     // 25 characters: the last one would carry less than a byte
     let truncatedCredentialID: JSON = .string(String(repeating: "A", count: 25))
-    resource.meta.credential_id = truncatedCredentialID
-    resource.secret.credential_id = truncatedCredentialID
+    resource.meta.passkey.credential_id = truncatedCredentialID
+    resource.secret.passkey.credential_id = truncatedCredentialID
 
     XCTAssertThrowsError(try resource.validate())
   }
 
   func test_validate_rejectsUserHandle_shorterThan2Characters() {
     var resource: Resource = self.passkeyWithSecret()
-    resource.meta.user_handle = .string("A")
+    resource.meta.passkey.user_handle = .string("A")
 
     XCTAssertThrowsError(try resource.validate())
   }
@@ -504,8 +536,8 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
     ]
     for relyingPartyID: String in relyingPartyIDs {
       var resource: Resource = self.passkeyWithSecret()
-      resource.meta.rp_id = .string(relyingPartyID)
-      resource.secret.rp_id = .string(relyingPartyID)
+      resource.meta.passkey.rp_id = .string(relyingPartyID)
+      resource.secret.passkey.rp_id = .string(relyingPartyID)
 
       XCTAssertNoThrow(try resource.validate(), "Expected \(relyingPartyID) to be accepted")
     }
@@ -529,8 +561,8 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
     ]
     for relyingPartyID: String in relyingPartyIDs {
       var resource: Resource = self.passkeyWithSecret()
-      resource.meta.rp_id = .string(relyingPartyID)
-      resource.secret.rp_id = .string(relyingPartyID)
+      resource.meta.passkey.rp_id = .string(relyingPartyID)
+      resource.secret.passkey.rp_id = .string(relyingPartyID)
 
       XCTAssertThrowsError(try resource.validate(), "Expected \(relyingPartyID) to be rejected")
     }
@@ -538,33 +570,33 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
 
   func test_validate_acceptsHMACCredentials() {
     var resource: Resource = self.passkeyWithSecret()
-    resource.secret.hmac_credentials = validHMACCredentials
+    resource.secret.passkey.hmac_credentials = validHMACCredentials
 
     XCTAssertNoThrow(try resource.validate())
   }
 
   func test_validate_rejectsHMACCredentials_withOtherLength() {
     var resource: Resource = self.passkeyWithSecret()
-    resource.secret.hmac_credentials = validHMACCredentials
-    resource.secret.hmac_credentials.cred_with_uv = .string(String(repeating: "A", count: 42))
+    resource.secret.passkey.hmac_credentials = validHMACCredentials
+    resource.secret.passkey.hmac_credentials.cred_with_uv = .string(String(repeating: "A", count: 42))
     XCTAssertThrowsError(try resource.validate())
 
-    resource.secret.hmac_credentials.cred_with_uv = .string(String(repeating: "A", count: 44))
+    resource.secret.passkey.hmac_credentials.cred_with_uv = .string(String(repeating: "A", count: 44))
     XCTAssertThrowsError(try resource.validate())
   }
 
   func test_validate_rejectsHMACCredentials_withOtherAlgorithm() {
     var resource: Resource = self.passkeyWithSecret()
-    resource.secret.hmac_credentials = validHMACCredentials
-    resource.secret.hmac_credentials.algorithm = .string("hmac-sha512")
+    resource.secret.passkey.hmac_credentials = validHMACCredentials
+    resource.secret.passkey.hmac_credentials.algorithm = .string("hmac-sha512")
 
     XCTAssertThrowsError(try resource.validate())
   }
 
   func test_validate_rejectsHMACCredentials_withoutCredentialWithoutUserVerification() {
     var resource: Resource = self.passkeyWithSecret()
-    resource.secret.hmac_credentials = validHMACCredentials
-    resource.secret.hmac_credentials.cred_without_uv = .null
+    resource.secret.passkey.hmac_credentials = validHMACCredentials
+    resource.secret.passkey.hmac_credentials.cred_without_uv = .null
 
     XCTAssertThrowsError(try resource.validate())
   }
@@ -573,20 +605,22 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
     var resource: Resource = .init(type: self.resourceType)
     resource.meta.name = .string("webauthn.io")
     resource.meta.username = .string("alice")
-    resource.meta.rp_id = .string("webauthn.io")
-    resource.meta.credential_id = .string(credentialID)
-    resource.meta.user_handle = .string("-_8")
+    resource.meta.passkey.rp_id = .string("webauthn.io")
+    resource.meta.passkey.credential_id = .string(credentialID)
+    resource.meta.passkey.user_handle = .string("-_8")
+    resource.meta.passkey.prf_support = .bool(true)
     resource.secret.object_type = .string("PASSBOLT_SECRET_DATA")
+    resource.secret.username = .string("alice")
     resource.secret.resource_type_slug = .string("v5-passkey")
-    resource.secret.private_key = .string(Data(repeating: 0x0A, count: 138).base64URLEncodedString())
-    resource.secret.algorithm = .integer(-7)
-    resource.secret.rp_id = .string("webauthn.io")
-    resource.secret.credential_id = .string(credentialID)
+    resource.secret.passkey.private_key = .string(Data(repeating: 0x0A, count: 138).base64URLEncodedString())
+    resource.secret.passkey.algorithm = .integer(-7)
+    resource.secret.passkey.rp_id = .string("webauthn.io")
+    resource.secret.passkey.credential_id = .string(credentialID)
     return resource
   }
 
   private func passkeyDTO(
-    metadata: Dictionary<String, String>
+    metadata: JSON
   ) throws -> ResourceDTO {
     let resourceID: Resource.ID = .init(rawValue: PassboltID())
     var resource: ResourceDTO = .init(
@@ -594,7 +628,7 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
       typeID: self.resourceType.id,
       parentFolderID: .none,
       favoriteID: .none,
-      name: metadata["name"] ?? "",
+      name: metadata.name.stringValue ?? "",
       permission: .owner,
       permissions: .init(),
       uri: .none,
@@ -615,6 +649,17 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
 // 16 bytes, the shortest credential ID allowed
 private let credentialID: String = Data(repeating: 0x01, count: 16).base64URLEncodedString()
 private let otherCredentialID: String = Data(repeating: 0x02, count: 16).base64URLEncodedString()
+
+private let validPasskeyMetadata: JSON = [
+  "name": "webauthn.io",
+  "username": "alice",
+  "passkey": [
+    "rp_id": "webauthn.io",
+    "credential_id": .string(credentialID),
+    "user_handle": "-_8",
+    "prf_support": true,
+  ],
+]
 
 private let validHMACCredentials: JSON = .object([
   "algorithm": .string("hmac-sha256"),

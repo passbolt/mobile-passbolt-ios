@@ -390,17 +390,22 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
       )
     )
     // secret copies have to equal the metadata, validation rejects the resource otherwise
-    XCTAssertEqual(stored.secret.rp_id, stored.meta.rp_id)
-    XCTAssertEqual(stored.secret.credential_id, stored.meta.credential_id)
+    XCTAssertEqual(stored.secret.passkey.rp_id, stored.meta.passkey.rp_id)
+    XCTAssertEqual(stored.secret.passkey.credential_id, stored.meta.passkey.credential_id)
+    XCTAssertEqual(stored.secret.username, stored.meta.username)
     XCTAssertEqual(stored.secret.resource_type_slug, .string("v5-passkey"))
-    XCTAssertEqual(stored.secret.algorithm, .integer(-7))
+    XCTAssertEqual(stored.secret.passkey.algorithm, .integer(-7))
+    // passkey attributes are nested, never stored next to the other fields
+    XCTAssertEqual(stored.meta.rp_id, .null)
+    XCTAssertEqual(stored.secret.private_key, .null)
+    XCTAssertEqual(stored.secret.passkey.resource_type_slug, .null)
     let privateKey: Data = try XCTUnwrap(stored.passkeyPrivateKey)
     XCTAssertNoThrow(try P256.Signing.PrivateKey(derRepresentation: privateKey))
     // PRF secrets, 32 bytes each as base64url without padding, announced in metadata
     XCTAssertTrue(stored.passkeySupportsPRF)
-    XCTAssertEqual(stored.secret.hmac_credentials.algorithm, .string("hmac-sha256"))
-    let withUV: String = try XCTUnwrap(stored.secret.hmac_credentials.cred_with_uv.stringValue)
-    let withoutUV: String = try XCTUnwrap(stored.secret.hmac_credentials.cred_without_uv.stringValue)
+    XCTAssertEqual(stored.secret.passkey.hmac_credentials.algorithm, .string("hmac-sha256"))
+    let withUV: String = try XCTUnwrap(stored.secret.passkey.hmac_credentials.cred_with_uv.stringValue)
+    let withoutUV: String = try XCTUnwrap(stored.secret.passkey.hmac_credentials.cred_without_uv.stringValue)
     XCTAssertEqual(Data(base64URLEncoded: withUV)?.count, 32)
     XCTAssertEqual(Data(base64URLEncoded: withoutUV)?.count, 32)
     XCTAssertNotEqual(withUV, withoutUV)
@@ -418,6 +423,7 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
 
     // the resource type requires the field to be present, also when empty
     XCTAssertEqual(stored.get(\.self).meta.username, .string(""))
+    XCTAssertEqual(stored.get(\.self).secret.username, .string(""))
   }
 
   func test_register_storesUserNameCutToLimit() async throws {
@@ -427,6 +433,7 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
     _ = try await feature.register(registrationParameters(userName: String(repeating: "a", count: 300)))
 
     XCTAssertEqual(stored.get(\.self).meta.username, .string(String(repeating: "a", count: 255)))
+    XCTAssertEqual(stored.get(\.self).secret.username, .string(String(repeating: "a", count: 255)))
   }
 
   func test_register_storesRelyingPartyIDInLowercase_andAttestsRequestedID() async throws {
@@ -438,8 +445,8 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
     )
 
     let resource: Resource = stored.get(\.self)
-    XCTAssertEqual(resource.meta.rp_id, .string("webauthn.io"))
-    XCTAssertEqual(resource.secret.rp_id, .string("webauthn.io"))
+    XCTAssertEqual(resource.meta.passkey.rp_id, .string("webauthn.io"))
+    XCTAssertEqual(resource.secret.passkey.rp_id, .string("webauthn.io"))
     XCTAssertEqual(resource.meta.name, .string("webauthn.io"))
     // the relying party verifies the hash of the exact ID it asked with,
     // authenticator data follows the 28 bytes of the attestation header and 2 bytes of its length
@@ -662,7 +669,7 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
       passkeyResource(.mock_1, relyingPartyID: "webauthn.io", credentialID: Data([0x01])),
       privateKey: .init()
     )
-    resource.secret.credential_id = .string(Data([0x02]).base64URLEncodedString())
+    resource.secret.passkey.credential_id = .string(Data([0x02]).base64URLEncodedString())
     self.useResource(resource)
 
     let feature: PasskeyCredentials = try self.testedInstance()
@@ -694,7 +701,7 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
       passkeyResource(.mock_1, relyingPartyID: "webauthn.io", credentialID: Data([0x01])),
       privateKey: .init()
     )
-    resource.secret.rp_id = .string("other.io")
+    resource.secret.passkey.rp_id = .string("other.io")
     self.useResource(resource)
 
     let feature: PasskeyCredentials = try self.testedInstance()
@@ -710,7 +717,7 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
       passkeyResource(.mock_1, relyingPartyID: "webauthn.io", credentialID: Data([0x01])),
       privateKey: .init()
     )
-    resource.secret.private_key = .null
+    resource.secret.passkey.private_key = .null
     self.useResource(resource)
 
     let feature: PasskeyCredentials = try self.testedInstance()
@@ -730,7 +737,7 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
     var sec1: Data = .init([0x30, 0x31, 0x02, 0x01, 0x01, 0x04, 0x20])
     sec1.append(P256.Signing.PrivateKey().rawRepresentation)
     sec1.append(contentsOf: [0xA0, 0x0A, 0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07])
-    resource.secret.private_key = .string(sec1.base64URLEncodedString())
+    resource.secret.passkey.private_key = .string(sec1.base64URLEncodedString())
     self.useResource(resource)
 
     let feature: PasskeyCredentials = try self.testedInstance()
@@ -977,9 +984,9 @@ private func passkeyResource(
   var resource: Resource = .init(id: id, type: passkeyType)
   resource.meta.name = .string("webauthn.io")
   resource.meta.username = .string("alice")
-  resource.meta.rp_id = .string(relyingPartyID)
-  resource.meta.credential_id = .string(credentialID.base64URLEncodedString())
-  resource.meta.user_handle = .string(userHandle.base64URLEncodedString())
+  resource.meta.passkey.rp_id = .string(relyingPartyID)
+  resource.meta.passkey.credential_id = .string(credentialID.base64URLEncodedString())
+  resource.meta.passkey.user_handle = .string(userHandle.base64URLEncodedString())
   return resource
 }
 
@@ -990,10 +997,11 @@ private func withSecret(
 ) -> Resource {
   var resource: Resource = resource
   resource.secret.resource_type_slug = .string(ResourceSpecification.Slug.v5Passkey.rawValue)
-  resource.secret.rp_id = resource.meta.rp_id
-  resource.secret.credential_id = resource.meta.credential_id
-  resource.secret.private_key = .string(privateKey.derRepresentation.base64URLEncodedString())
-  resource.secret.algorithm = .integer(PasskeyCredential.Algorithm.es256.rawValue)
+  resource.secret.username = resource.meta.username
+  resource.secret.passkey.rp_id = resource.meta.passkey.rp_id
+  resource.secret.passkey.credential_id = resource.meta.passkey.credential_id
+  resource.secret.passkey.private_key = .string(privateKey.derRepresentation.base64URLEncodedString())
+  resource.secret.passkey.algorithm = .integer(PasskeyCredential.Algorithm.es256.rawValue)
   return resource
 }
 
@@ -1006,7 +1014,7 @@ private func prfPasskeyResource(
     passkeyResource(.mock_1, relyingPartyID: "webauthn.io", credentialID: credentialID),
     privateKey: .init()
   )
-  resource.secret.hmac_credentials = .object([
+  resource.secret.passkey.hmac_credentials = .object([
     "algorithm": .string("hmac-sha256"),
     "cred_with_uv": .string(hmacSecret.base64URLEncodedString()),
     "cred_without_uv": .string(Data(repeating: 0x24, count: 32).base64URLEncodedString()),

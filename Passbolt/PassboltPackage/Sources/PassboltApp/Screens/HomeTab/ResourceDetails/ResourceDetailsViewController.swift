@@ -367,6 +367,7 @@ extension ResourceDetailsViewController {
 
   var fieldModelsByName: OrderedDictionary<ResourceFieldName, ResourceDetailsFieldViewModel> = resource
     .fields
+    .flatMap(\.presentedFields)
     .compactMap {
       (
         field: ResourceFieldSpecification
@@ -587,6 +588,16 @@ internal struct ResourceDetailsSectionViewModel: Equatable, Identifiable {
   }
 }
 
+extension ResourceFieldSpecification {
+
+  /// The field itself, for the passkey attributes the fields nested in them, presented next to the others.
+  fileprivate var presentedFields: Array<ResourceFieldSpecification> {
+    guard self.path == \.meta.passkey, case .structure(let nestedFields) = self.content
+    else { return [self] }
+    return nestedFields
+  }
+}
+
 extension ResourceDetailsFieldViewModel {
 
   /// Whether a passkey answers PRF requests, shown as text without actions.
@@ -598,7 +609,7 @@ extension ResourceDetailsFieldViewModel {
       ? "resource.show.field.prf_support.supported"
       : "resource.show.field.prf_support.not.supported"
     return .init(
-      path: \.meta.prf_support,
+      path: \.meta.passkey.prf_support,
       name: ResourceFieldName.passkeyPRFSupport.displayable,
       value: .selectable(value.string())
     )
@@ -952,9 +963,9 @@ extension ResourceDetailsViewController {
     resource.name = "Passbolt"
     resource[keyPath: \.meta.username] = .string("ada@passbolt.com")
     resource[keyPath: \.meta.uris.0] = .string("https://passbolt.com")
-    resource[keyPath: \.meta.rp_id] = .string("passbolt.com")
-    resource[keyPath: \.meta.credential_id] = .string("KEbWNCc7NgaYnUyrNeFGX9_3Y-8oJ3KwzjnaiD1d1OQ")
-    resource[keyPath: \.meta.user_handle] = .string("YWRhQHBhc3Nib2x0LmNvbQ")
+    resource[keyPath: \.meta.passkey.rp_id] = .string("passbolt.com")
+    resource[keyPath: \.meta.passkey.credential_id] = .string("KEbWNCc7NgaYnUyrNeFGX9_3Y-8oJ3KwzjnaiD1d1OQ")
+    resource[keyPath: \.meta.passkey.user_handle] = .string("YWRhQHBhc3Nib2x0LmNvbQ")
     resource.permissions = [
       .user(id: .init(), permission: .owner, permissionID: .init())
     ]

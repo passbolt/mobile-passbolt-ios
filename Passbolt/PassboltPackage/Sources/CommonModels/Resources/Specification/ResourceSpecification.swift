@@ -294,43 +294,12 @@ extension ResourceSpecification {
         .metaURIs,
         .metaDescription,
         .metaAppearance,
-        .metaPasskeyRelyingPartyID,
-        .metaPasskeyCredentialID,
-        .metaPasskeyUserHandle,
-        .metaPasskeyPRFSupport,
+        .metaPasskey,
       ],
       secretFields: [
-        .init(
-          path: \.secret.resource_type_slug,
-          name: .resourceTypeSlug,
-          content: .stringEnum(values: [Slug.v5Passkey.rawValue]),
-          required: true,
-          encrypted: true
-        ),
-        .init(
-          path: \.secret.private_key,
-          name: .passkeyPrivateKey,
-          content: .string(
-            minLength: ResourceFieldSpecification.minPasskeyPrivateKeyLength,
-            maxLength: ResourceFieldSpecification.maxPasskeyPrivateKeyLength,
-            validators: [.base64URL]
-          ),
-          required: true,
-          encrypted: true
-        ),
-        .init(
-          path: \.secret.algorithm,
-          name: .passkeyAlgorithm,
-          content: .int(
-            min: PasskeyCredential.Algorithm.es256.rawValue,
-            max: PasskeyCredential.Algorithm.es256.rawValue
-          ),
-          required: true,
-          encrypted: true
-        ),
-        .secretPasskeyRelyingPartyID,
-        .secretPasskeyCredentialID,
-        .secretPasskeyHMACCredentials,
+        .secretPasskeyResourceTypeSlug,
+        .secretPasskeyUsername,
+        .secretPasskey,
       ]
     )
   }
@@ -458,9 +427,59 @@ extension ResourceFieldSpecification {
     )
   }
 
+  /// Passkey attributes, readable without decrypting the secret.
+  fileprivate static var metaPasskey: Self {
+    .init(
+      path: \.meta.passkey,
+      name: .passkey,
+      content: .structure([
+        .metaPasskeyRelyingPartyID,
+        .metaPasskeyCredentialID,
+        .metaPasskeyUserHandle,
+        .metaPasskeyPRFSupport,
+      ]),
+      required: true,
+      encrypted: false
+    )
+  }
+
+  /// Copy of `meta.username` binding the secret to the metadata, validated to be equal.
+  fileprivate static var secretPasskeyUsername: Self {
+    .init(
+      path: \.secret.username,
+      name: .username,
+      content: .string(
+        minLength: .none,
+        maxLength: Self.maxUsernameLength
+      ),
+      // the resource type requires the field, but an empty value is valid,
+      // required fields are rejected when empty, the binding with the metadata requires it instead
+      required: false,
+      encrypted: true
+    )
+  }
+
+  /// Passkey key material, its identifiers are copies of the metadata ones.
+  fileprivate static var secretPasskey: Self {
+    .init(
+      path: \.secret.passkey,
+      name: .passkey,
+      content: .structure([
+        .secretPasskeyRelyingPartyID,
+        .secretPasskeyCredentialID,
+        .secretPasskeyAlgorithm,
+        .secretPasskeyPrivateKey,
+        .secretPasskeyUserDisplayName,
+        .secretPasskeyHMACCredentials,
+      ]),
+      required: true,
+      encrypted: true
+    )
+  }
+
   fileprivate static var metaPasskeyRelyingPartyID: Self {
     .init(
-      path: \.meta.rp_id,
+      path: \.meta.passkey.rp_id,
       name: .passkeyRelyingPartyID,
       content: .string(
         minLength: 1,
@@ -472,10 +491,21 @@ extension ResourceFieldSpecification {
     )
   }
 
-  /// Copy of `meta.rp_id` binding the secret to the metadata, validated to be equal.
+  /// Top level of the secret, so a client finds it without knowing the type of the secret.
+  fileprivate static var secretPasskeyResourceTypeSlug: Self {
+    .init(
+      path: \.secret.resource_type_slug,
+      name: .resourceTypeSlug,
+      content: .stringEnum(values: [ResourceSpecification.Slug.v5Passkey.rawValue]),
+      required: true,
+      encrypted: true
+    )
+  }
+
+  /// Copy of `meta.passkey.rp_id` binding the secret to the metadata, validated to be equal.
   fileprivate static var secretPasskeyRelyingPartyID: Self {
     .init(
-      path: \.secret.rp_id,
+      path: \.secret.passkey.rp_id,
       name: .passkeyRelyingPartyID,
       content: .string(
         minLength: 1,
@@ -487,10 +517,10 @@ extension ResourceFieldSpecification {
     )
   }
 
-  /// Copy of `meta.credential_id` binding the secret to the metadata, validated to be equal.
+  /// Copy of `meta.passkey.credential_id` binding the secret to the metadata, validated to be equal.
   fileprivate static var secretPasskeyCredentialID: Self {
     .init(
-      path: \.secret.credential_id,
+      path: \.secret.passkey.credential_id,
       name: .passkeyCredentialID,
       content: .string(
         minLength: Self.minPasskeyCredentialIDLength,
@@ -502,22 +532,63 @@ extension ResourceFieldSpecification {
     )
   }
 
+  fileprivate static var secretPasskeyAlgorithm: Self {
+    .init(
+      path: \.secret.passkey.algorithm,
+      name: .passkeyAlgorithm,
+      content: .int(
+        min: PasskeyCredential.Algorithm.es256.rawValue,
+        max: PasskeyCredential.Algorithm.es256.rawValue
+      ),
+      required: true,
+      encrypted: true
+    )
+  }
+
+  fileprivate static var secretPasskeyPrivateKey: Self {
+    .init(
+      path: \.secret.passkey.private_key,
+      name: .passkeyPrivateKey,
+      content: .string(
+        minLength: Self.minPasskeyPrivateKeyLength,
+        maxLength: Self.maxPasskeyPrivateKeyLength,
+        validators: [.base64URL]
+      ),
+      required: true,
+      encrypted: true
+    )
+  }
+
+  /// Written by other clients, kept as received.
+  fileprivate static var secretPasskeyUserDisplayName: Self {
+    .init(
+      path: \.secret.passkey.user_display_name,
+      name: .passkeyUserDisplayName,
+      content: .string(
+        minLength: .none,
+        maxLength: Self.maxUsernameLength
+      ),
+      required: false,
+      encrypted: true
+    )
+  }
+
   /// PRF extension secrets, 32 bytes each as base64url without padding.
   /// One is used for requests with user verification, the other for requests without it.
   fileprivate static var secretPasskeyHMACCredentials: Self {
     .init(
-      path: \.secret.hmac_credentials,
+      path: \.secret.passkey.hmac_credentials,
       name: .passkeyHMACCredentials,
       content: .structure([
         .init(
-          path: \.secret.hmac_credentials.algorithm,
+          path: \.secret.passkey.hmac_credentials.algorithm,
           name: .passkeyHMACAlgorithm,
           content: .stringEnum(values: PasskeyCredential.HMACAlgorithm.allCases.map(\.rawValue)),
           required: true,
           encrypted: true
         ),
         .init(
-          path: \.secret.hmac_credentials.cred_with_uv,
+          path: \.secret.passkey.hmac_credentials.cred_with_uv,
           name: .passkeyHMACCredentialWithUserVerification,
           content: .string(
             minLength: Self.passkeyHMACCredentialLength,
@@ -528,7 +599,7 @@ extension ResourceFieldSpecification {
           encrypted: true
         ),
         .init(
-          path: \.secret.hmac_credentials.cred_without_uv,
+          path: \.secret.passkey.hmac_credentials.cred_without_uv,
           name: .passkeyHMACCredentialWithoutUserVerification,
           content: .string(
             minLength: Self.passkeyHMACCredentialLength,
@@ -546,7 +617,7 @@ extension ResourceFieldSpecification {
 
   fileprivate static var metaPasskeyCredentialID: Self {
     .init(
-      path: \.meta.credential_id,
+      path: \.meta.passkey.credential_id,
       name: .passkeyCredentialID,
       content: .string(
         minLength: Self.minPasskeyCredentialIDLength,
@@ -560,7 +631,7 @@ extension ResourceFieldSpecification {
 
   fileprivate static var metaPasskeyUserHandle: Self {
     .init(
-      path: \.meta.user_handle,
+      path: \.meta.passkey.user_handle,
       name: .passkeyUserHandle,
       content: .string(
         minLength: Self.minPasskeyUserHandleLength,
@@ -572,13 +643,13 @@ extension ResourceFieldSpecification {
     )
   }
 
-  /// Set when the secret holds PRF secrets, readable without decrypting the secret.
+  /// Whether the secret holds PRF secrets, readable without decrypting the secret.
   fileprivate static var metaPasskeyPRFSupport: Self {
     .init(
-      path: \.meta.prf_support,
+      path: \.meta.passkey.prf_support,
       name: .passkeyPRFSupport,
       content: .bool,
-      required: false,
+      required: true,
       encrypted: false
     )
   }

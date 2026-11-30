@@ -1178,9 +1178,9 @@ extension Resource {
       modified: .init(rawValue: 0)
     )
     resource.meta.name = .string("Mock_shared_passkey")
-    resource.meta.rp_id = .string("webauthn.io")
-    resource.secret.rp_id = .string("webauthn.io")
-    resource.secret.credential_id = .string("credential")
+    resource.meta.passkey.rp_id = .string("webauthn.io")
+    resource.secret.passkey.rp_id = .string("webauthn.io")
+    resource.secret.passkey.credential_id = .string("credential")
     return resource
   }
 

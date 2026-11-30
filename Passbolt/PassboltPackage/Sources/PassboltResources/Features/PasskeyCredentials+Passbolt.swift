@@ -133,19 +133,21 @@ extension PasskeyCredentials {
         context: editingContext
       )
       let resourceEditForm: ResourceEditForm = try await editFeatures.instance()
+      let storedUserName: String = PasskeyCredential.storedUserName(parameters.userName)
       resourceEditForm.update(\.meta.name, to: storedRelyingPartyID)
-      resourceEditForm.update(\.meta.username, to: PasskeyCredential.storedUserName(parameters.userName))
-      resourceEditForm.update(\.meta.rp_id, to: storedRelyingPartyID)
-      resourceEditForm.update(\.meta.credential_id, to: credentialID)
-      resourceEditForm.update(\.meta.user_handle, to: parameters.userHandle.base64URLEncodedString())
+      resourceEditForm.update(\.meta.username, to: storedUserName)
+      resourceEditForm.update(\.meta.passkey.rp_id, to: storedRelyingPartyID)
+      resourceEditForm.update(\.meta.passkey.credential_id, to: credentialID)
+      resourceEditForm.update(\.meta.passkey.user_handle, to: parameters.userHandle.base64URLEncodedString())
       // every passkey created here has PRF secrets
-      resourceEditForm.update(\.meta.prf_support, to: JSON.bool(true))
+      resourceEditForm.update(\.meta.passkey.prf_support, to: JSON.bool(true))
+      resourceEditForm.update(\.secret.username, to: storedUserName)
       resourceEditForm.update(\.secret.resource_type_slug, to: ResourceSpecification.Slug.v5Passkey)
-      resourceEditForm.update(\.secret.rp_id, to: storedRelyingPartyID)
-      resourceEditForm.update(\.secret.credential_id, to: credentialID)
-      resourceEditForm.update(\.secret.private_key, to: registration.privateKey.base64URLEncodedString())
-      resourceEditForm.update(\.secret.algorithm, to: PasskeyCredential.Algorithm.es256.rawValue)
-      resourceEditForm.update(\.secret.hmac_credentials, to: registration.hmacCredentials.asJSON)
+      resourceEditForm.update(\.secret.passkey.rp_id, to: storedRelyingPartyID)
+      resourceEditForm.update(\.secret.passkey.credential_id, to: credentialID)
+      resourceEditForm.update(\.secret.passkey.private_key, to: registration.privateKey.base64URLEncodedString())
+      resourceEditForm.update(\.secret.passkey.algorithm, to: PasskeyCredential.Algorithm.es256.rawValue)
+      resourceEditForm.update(\.secret.passkey.hmac_credentials, to: registration.hmacCredentials.asJSON)
 
       let resource: Resource = try await resourceEditForm.sendForm()
       guard let resourceID: Resource.ID = resource.id
@@ -216,8 +218,8 @@ extension PasskeyCredentials {
       guard
         let passkey: PasskeyCredential = resource.passkey,
         accepts(passkey, parameters),
-        resource.secret.rp_id == resource.meta.rp_id,
-        resource.secret.credential_id == resource.meta.credential_id
+        resource.secret.passkey.rp_id == resource.meta.passkey.rp_id,
+        resource.secret.passkey.credential_id == resource.meta.passkey.credential_id
       else { throw PasskeyCredentialError.error(.requestMismatch) }
       guard let privateKey: Data = resource.passkeyPrivateKey
       else { throw PasskeyCredentialError.error(.invalidSecret) }
