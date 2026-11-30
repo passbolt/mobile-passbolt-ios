@@ -14646,6 +14646,17 @@
         }
       }
     },
+    "error.passkey.metadata.key.unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passkeys cannot be created because you lack access to the shared metadata key. Ask your administrator for access."
+          }
+        }
+      }
+    },
     "error.passkey.other.account" : {
       "extractionState" : "manual",
       "localizations" : {

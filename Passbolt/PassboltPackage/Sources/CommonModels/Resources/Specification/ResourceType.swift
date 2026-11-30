@@ -23,6 +23,9 @@
 
 import Commons
 
+import struct Foundation.Data
+import class Foundation.JSONDecoder
+
 public struct ResourceType {
 
   public typealias ID = Tagged<PassboltID, Self>
@@ -371,8 +374,16 @@ extension ResourceType {
     for fieldSpecification in self.specification.metaFields {
       try fieldSpecification.validate(resource.meta[dynamicMember: fieldSpecification.specificationName.rawValue])
     }
+    if self.specification.slug == .v5Passkey {
+      try self.validatePasskeyUsernameIsPresent(resource)
+    }  // else no type specific metadata rules
     if !resource.secretAvailable {
       // skip secret validation if there is no secret
+    }
+    else if self.isSecretOfOtherType(resource.secret) {
+      throw
+        InvalidInputData
+        .error(message: "Secret of other resource type")
     }
     else if self.specification.secretFields.count == 1, let fieldSpecification = self.specification.secretFields.first,
       fieldSpecification.path == \.secret,
@@ -393,9 +404,59 @@ extension ResourceType {
         try fieldSpecification.validate(resource.secret[dynamicMember: fieldSpecification.specificationName.rawValue])
       }
       if self.specification.slug == .v5Passkey {
+        // a new secret gets its object type when it is sent
+        guard
+          resource.isLocal
+            || resource.secret[keyPath: \.object_type] == .string(MetadataObjectType.secretData.rawValue)
+        else {
+          throw
+            InvalidInputData
+            .error(message: "Missing passkey secret object type")
+        }
         try self.validatePasskeyAlgorithmIsInteger(resource)
         try self.validatePasskeySecretMatchesMetadata(resource)
       }  // else no cross field rules
+    }
+  }
+
+  /// Secret marked with a type other than this one.
+  /// An unstructured secret is any text, only the passkey marker in its JSON is refused.
+  private func isSecretOfOtherType(
+    _ secret: JSON
+  ) -> Bool {
+    // `stringValue` also encodes objects, only a JSON string is an unstructured secret
+    if case .string(let unstructuredSecret) = secret {
+      guard
+        self.specification.slug != .v5Passkey,
+        let decoded: JSON = try? JSONDecoder.default.decode(JSON.self, from: Data(unstructuredSecret.utf8))
+      else { return false }
+      return decoded[keyPath: \.resource_type_slug] == .string(ResourceSpecification.Slug.v5Passkey.rawValue)
+    }
+    else {
+      let markedSlug: JSON = secret[keyPath: \.resource_type_slug]
+      return markedSlug != .null && markedSlug != .string(self.specification.slug.rawValue)
+    }
+  }
+
+  /// Passkey user name is required but may be empty, required fields are refused when empty.
+  private func validatePasskeyUsernameIsPresent(
+    _ resource: Resource
+  ) throws {
+    guard case .string = resource.meta.username
+    else {
+      guard let fieldSpecification: ResourceFieldSpecification = self.fieldSpecification(for: \.meta.username)
+      else {
+        throw
+          InvalidInputData
+          .error(message: "Passkey username is missing")
+      }
+      throw
+        InvalidResourceField
+        .type(
+          specification: fieldSpecification,
+          path: \.meta.username,
+          value: resource.meta.username
+        )
     }
   }
 

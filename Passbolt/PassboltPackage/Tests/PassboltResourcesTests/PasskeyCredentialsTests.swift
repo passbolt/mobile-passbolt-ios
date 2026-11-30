@@ -57,6 +57,10 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
       with: always(.init(defaultResourceTypes: .v5, allowV4ToV5Upgrade: false, allowCreationOfV5Resources: true))
     )
     patch(
+      \MetadataKeysService.determineKeyType,
+      with: always(.userKey)
+    )
+    patch(
       \OSRandomness.nextValue,
       with: { () -> UInt64 in
         var rng: SystemRandomNumberGenerator = .init()
@@ -159,6 +163,44 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
 
     await self.verifyPasskeyError(
       .unavailable(.v5CreationNotAllowed),
+      try await feature.register(registrationParameters())
+    )
+  }
+
+  func test_availability_isMetadataKeyUnavailable_withoutKeyForPersonalResource() async throws {
+    let requestedForSharedResource: CriticalState<Bool?> = .init(.none)
+    patch(
+      \MetadataKeysService.determineKeyType,
+      with: { (sharedResource: Bool) -> MetadataKeysService.EncryptionType? in
+        requestedForSharedResource.set(sharedResource)
+        return .none
+      }
+    )
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+    let availability: PasskeyAvailability = try await feature.availability()
+
+    XCTAssertEqual(availability, .metadataKeyUnavailable)
+    XCTAssertEqual(requestedForSharedResource.get(\.self), false)
+  }
+
+  func test_register_throwsMetadataKeyUnavailable_withoutPreparingResource() async throws {
+    patch(
+      \MetadataKeysService.determineKeyType,
+      with: always(.none)
+    )
+    patch(
+      \ResourceEditPreparation.prepareNew,
+      with: { (_: ResourceSpecification.Slug, _: ResourceFolder.ID?, _: URLString?) -> ResourceEditingContext in
+        XCTFail("Passkey resource should not be prepared without a metadata key.")
+        throw MockIssue.error()
+      }
+    )
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+
+    await self.verifyPasskeyError(
+      .unavailable(.metadataKeyUnavailable),
       try await feature.register(registrationParameters())
     )
   }
@@ -376,6 +418,15 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
 
     // the resource type requires the field to be present, also when empty
     XCTAssertEqual(stored.get(\.self).meta.username, .string(""))
+  }
+
+  func test_register_storesUserNameCutToLimit() async throws {
+    let stored: CriticalState<Resource> = self.useRegistrationStorage()
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+    _ = try await feature.register(registrationParameters(userName: String(repeating: "a", count: 300)))
+
+    XCTAssertEqual(stored.get(\.self).meta.username, .string(String(repeating: "a", count: 255)))
   }
 
   func test_register_storesRelyingPartyIDInLowercase_andAttestsRequestedID() async throws {
@@ -660,6 +711,26 @@ final class PasskeyCredentialsTests: FeaturesTestCase {
       privateKey: .init()
     )
     resource.secret.private_key = .null
+    self.useResource(resource)
+
+    let feature: PasskeyCredentials = try self.testedInstance()
+
+    await self.verifyPasskeyError(
+      .invalidSecret,
+      try await feature.signAssertion(.mock_1, assertionParameters())
+    )
+  }
+
+  func test_signAssertion_throwsInvalidSecret_withPrivateKeyNotInPKCS8() async throws {
+    var resource: Resource = withSecret(
+      passkeyResource(.mock_1, relyingPartyID: "webauthn.io", credentialID: Data([0x01])),
+      privateKey: .init()
+    )
+    // SEC1 DER: SEQUENCE, INTEGER 1 (version), OCTET STRING (32-byte key), [0] prime256v1
+    var sec1: Data = .init([0x30, 0x31, 0x02, 0x01, 0x01, 0x04, 0x20])
+    sec1.append(P256.Signing.PrivateKey().rawRepresentation)
+    sec1.append(contentsOf: [0xA0, 0x0A, 0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07])
+    resource.secret.private_key = .string(sec1.base64URLEncodedString())
     self.useResource(resource)
 
     let feature: PasskeyCredentials = try self.testedInstance()

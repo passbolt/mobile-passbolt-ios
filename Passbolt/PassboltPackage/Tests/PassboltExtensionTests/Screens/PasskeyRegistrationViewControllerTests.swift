@@ -21,10 +21,12 @@
 // @since         v1.0
 //
 
+import Metadata
 import TestExtensions
 
 @testable import Display
 @testable import PassboltExtension
+@testable import SharedUIComponents
 
 // swift-format-ignore: AlwaysUseLowerCamelCase
 final class PasskeyRegistrationViewControllerTests: FeaturesTestCase {
@@ -268,6 +270,73 @@ final class PasskeyRegistrationViewControllerTests: FeaturesTestCase {
     else { return XCTFail("Expected the failure screen, got \(state.phase).") }
     tested.closeAfterFailure()
     XCTAssertTrue(reported.get(\.self))
+  }
+
+  func test_activate_offersKeyTrust_andCompletesRegistration_afterKeyIsTrusted() async throws {
+    let attempts: CriticalState<Int> = .init(0)
+    patch(
+      \PasskeyCredentials.register,
+      with: { [outcome] (_: PasskeyRegistrationParameters) -> PasskeyRegistrationOutcome in
+        let attempt: Int = attempts.access { (count: inout Int) -> Int in
+          count += 1
+          return count
+        }
+        guard attempt > 1
+        else {
+          throw MetadataPinnedKeyValidationError.error(reason: .deleted, context: .context(.message("Mock")))
+        }
+        return outcome
+      }
+    )
+    let offered: CriticalState<MetadataPinnedKeyValidationDialogViewController.Context?> = .init(.none)
+    patch(
+      \NavigationToMetadataPinnedKeyValidationDialog.mockPerform,
+      with: { (_: Bool, context: MetadataPinnedKeyValidationDialogViewController.Context) in
+        offered.set(context)
+      }
+    )
+
+    let tested: PasskeyRegistrationViewController = try self.testedInstance(context: self.request)
+    await tested.activate()
+
+    // the failure screen stays below the dialog until the key is trusted
+    let state: PasskeyRegistrationViewController.ViewState = await tested.viewState.current
+    guard case .failed = state.phase
+    else { return XCTFail("Expected the failure screen, got \(state.phase).") }
+    XCTAssertNil(self.completed.get(\.self))
+    let dialog: MetadataPinnedKeyValidationDialogViewController.Context = try XCTUnwrap(offered.get(\.self))
+
+    try await dialog.onTrustedKey()
+
+    XCTAssertEqual(attempts.get(\.self), 2)
+    XCTAssertNotNil(self.completed.get(\.self))
+  }
+
+  func test_activate_reportsKeyFailure_onClose_whenKeyIsNotTrusted() async throws {
+    patch(
+      \PasskeyCredentials.register,
+      with: alwaysThrow(
+        MetadataPinnedKeyValidationError.error(reason: .deleted, context: .context(.message("Mock")))
+      )
+    )
+    patch(
+      \NavigationToMetadataPinnedKeyValidationDialog.mockPerform,
+      with: { (_: Bool, _: MetadataPinnedKeyValidationDialogViewController.Context) in }
+    )
+    let reported: CriticalState<TheError?> = .init(.none)
+    patch(
+      \AutofillExtensionContext.completeWithError,
+      with: { (error: TheError) in
+        reported.set(error)
+      }
+    )
+
+    let tested: PasskeyRegistrationViewController = try self.testedInstance(context: self.request)
+    await tested.activate()
+    tested.closeAfterFailure()
+
+    XCTAssertTrue(reported.get(\.self) is MetadataPinnedKeyValidationError)
+    XCTAssertNil(self.completed.get(\.self))
   }
 
   func test_closeAfterFailure_reportsFailure_toTheSystem() async throws {

@@ -34,8 +34,10 @@ internal typealias NavigationToPasskeyRegistration = NavigationTo<NavigationToPa
 extension NavigationToPasskeyRegistration {
 
   fileprivate static var live: FeatureLoader {
+    // the metadata key trust dialog is pushed over it
     replaceRoot(
-      with: PasskeyRegistrationView.self
+      with: PasskeyRegistrationView.self,
+      createNavigationStack: true
     )
   }
 }

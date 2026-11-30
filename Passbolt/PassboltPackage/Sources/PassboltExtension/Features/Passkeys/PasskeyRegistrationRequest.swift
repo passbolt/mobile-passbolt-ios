@@ -71,9 +71,9 @@ public struct PasskeyRegistrationRequest: Sendable, Equatable {
 
   /// Values fit the limits of a stored passkey, checked before the vault is unlocked
   /// so an oversized request does not fail only after the key was generated.
+  /// A long user name is cut when stored instead, the relying party ID only stored in lower case.
   public var isWithinLimits: Bool {
-    PasskeyCredential.relyingPartyIDLengthRange.contains(self.relyingPartyID.count)
-      && self.userName.count <= PasskeyCredential.maxUserNameLength
+    PasskeyCredential.isValidRelyingPartyID(self.relyingPartyID.lowercased())
       && PasskeyCredential.userHandleLengthRange.contains(self.userHandle.count)
       && self.excludedCredentialIDs.allSatisfy { (credentialID: Data) -> Bool in
         PasskeyCredential.credentialIDLengthRange.contains(credentialID.count)

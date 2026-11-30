@@ -21,6 +21,7 @@
 // @since         v1.0
 //
 
+import CommonModels
 import Commons
 import CryptoKit
 
@@ -151,6 +152,13 @@ extension PasskeyAuthenticator {
     clientDataHash: Data,
     privateKey privateKeyDER: Data
   ) throws -> Assertion {
+    // CryptoKit also reads SEC1, the stored format is PKCS#8 only
+    guard Self.isPKCS8P256PrivateKey(privateKeyDER)
+    else {
+      throw
+        InvalidInputData
+        .error(message: "Passkey private key is not PKCS#8 P-256")
+    }
     let privateKey: P256.Signing.PrivateKey = try .init(derRepresentation: privateKeyDER)
     let authenticatorData: Data = Self.authenticatorData(
       relyingPartyID: relyingPartyID,
@@ -164,6 +172,35 @@ extension PasskeyAuthenticator {
       authenticatorData: authenticatorData,
       signature: signature.derRepresentation
     )
+  }
+
+  /// `PrivateKeyInfo` after its SEQUENCE header: version 0, then the ecPublicKey and prime256v1 identifiers.
+  private static let pkcs8P256PrivateKeyPrefix: Array<UInt8> = [
+    0x02, 0x01, 0x00,  // INTEGER, 1 byte: version 0
+    0x30, 0x13,  // SEQUENCE, 19 bytes: algorithm identifier
+    0x06, 0x07, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01,  // OID 1.2.840.10045.2.1, ecPublicKey
+    0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07,  // OID 1.2.840.10045.3.1.7, prime256v1
+  ]
+
+  private static func isPKCS8P256PrivateKey(
+    _ der: Data
+  ) -> Bool {
+    let bytes: Array<UInt8> = Array(der)
+    // 0x30: SEQUENCE
+    guard bytes.count > 2, bytes[0] == 0x30
+    else { return false }
+    let headerLength: Int
+    switch bytes[1] {
+    case 0x00 ..< 0x80:  // length up to 127 in this byte
+      headerLength = 2
+    case 0x81:  // length in the next byte
+      headerLength = 3
+    case 0x82:  // length in the next two bytes
+      headerLength = 4
+    default:
+      return false
+    }
+    return bytes.dropFirst(headerLength).starts(with: Self.pkcs8P256PrivateKeyPrefix)
   }
 
   /// `SHA256(rpId) ‖ flags ‖ signCount ‖ attestedCredentialData?`.

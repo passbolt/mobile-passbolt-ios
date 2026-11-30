@@ -86,6 +86,79 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
     XCTAssertFalse(resource.passkeySupportsPRF)
   }
 
+  func test_validate_rejectsPasskeySecret_inUnstructuredSecretOfOtherType() {
+    for isV5: Bool in [false, true] {
+      var resource: Resource = .init(type: .init(id: .init(), specification: .password(isV5: isV5)))
+      resource.meta.name = "webauthn.io"
+      resource.secret = .string(#"{"object_type":"PASSBOLT_SECRET_DATA","resource_type_slug":"v5-passkey"}"#)
+
+      XCTAssertThrowsError(try resource.validate()) { (error: Error) in
+        XCTAssertTrue(error is InvalidInputData, "Unexpected error: \(error)")
+      }
+    }
+  }
+
+  func test_validate_rejectsPasskeySecret_inStructuredSecretOfOtherType() {
+    var resource: Resource = .init(type: .init(id: .init(), specification: .passwordWithDescription(isV5: true)))
+    resource.meta.name = "webauthn.io"
+    resource.secret = ["object_type": "PASSBOLT_SECRET_DATA", "resource_type_slug": "v5-passkey"]
+
+    XCTAssertThrowsError(try resource.validate()) { (error: Error) in
+      XCTAssertTrue(error is InvalidInputData, "Unexpected error: \(error)")
+    }
+  }
+
+  func test_validate_rejectsStructuredSecret_markedWithOtherType() {
+    var resource: Resource = .init(type: .init(id: .init(), specification: .passwordWithDescription(isV5: true)))
+    resource.meta.name = "example"
+
+    resource.secret = ["object_type": "PASSBOLT_SECRET_DATA", "resource_type_slug": "v5-password-string"]
+    XCTAssertThrowsError(try resource.validate()) { (error: Error) in
+      XCTAssertTrue(error is InvalidInputData, "Unexpected error: \(error)")
+    }
+
+    resource.secret = ["object_type": "PASSBOLT_SECRET_DATA", "resource_type_slug": 1]
+    XCTAssertThrowsError(try resource.validate()) { (error: Error) in
+      XCTAssertTrue(error is InvalidInputData, "Unexpected error: \(error)")
+    }
+  }
+
+  func test_validate_acceptsStructuredSecret_markedWithOwnTypeOrUnmarked() {
+    var resource: Resource = .init(type: .init(id: .init(), specification: .passwordWithDescription(isV5: true)))
+    resource.meta.name = "example"
+
+    resource.secret = ["object_type": "PASSBOLT_SECRET_DATA", "resource_type_slug": "v5-default"]
+    XCTAssertNoThrow(try resource.validate())
+
+    resource.secret = ["object_type": "PASSBOLT_SECRET_DATA"]
+    XCTAssertNoThrow(try resource.validate())
+  }
+
+  func test_validate_acceptsUnstructuredSecret_withoutPasskeyMarker() {
+    var resource: Resource = .init(type: .init(id: .init(), specification: .password(isV5: true)))
+    resource.meta.name = "example"
+
+    resource.secret = .string("{not a passkey}")
+    XCTAssertNoThrow(try resource.validate())
+
+    resource.secret = .string(#"{"resource_type_slug":"v5-default"}"#)
+    XCTAssertNoThrow(try resource.validate())
+  }
+
+  func test_storedUserName_keepsNameWithinLimit() {
+    XCTAssertEqual(PasskeyCredential.storedUserName(""), "")
+    let atLimit: String = String(repeating: "a", count: 255)
+    XCTAssertEqual(PasskeyCredential.storedUserName(atLimit), atLimit)
+  }
+
+  func test_storedUserName_cutsLongName_withoutSplittingCharacter() {
+    let prefix: String = String(repeating: "a", count: 254)
+    // "e" with a combining acute accent is one character of two scalars
+    let name: String = prefix + "e\u{0301}" + "b"
+
+    XCTAssertEqual(PasskeyCredential.storedUserName(name), prefix)
+  }
+
   func test_v5Passkey_hasNoUndefinedFields() {
     XCTAssertFalse(self.resourceType.containsUndefinedFields)
   }
@@ -191,6 +264,7 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
     let resource: ResourceDTO = try self.passkeyDTO(
       metadata: [
         "name": "webauthn.io",
+        "username": "alice",
         "rp_id": "webauthn.io",
         "credential_id": credentialID,
         "user_handle": "-_8",
@@ -198,6 +272,50 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
     )
 
     XCTAssertNoThrow(try resource.validate(resourceTypes: [self.resourceType]))
+  }
+
+  func test_validate_acceptsPasskeyDTO_withEmptyUsername() throws {
+    let resource: ResourceDTO = try self.passkeyDTO(
+      metadata: [
+        "name": "webauthn.io",
+        "username": "",
+        "rp_id": "webauthn.io",
+        "credential_id": credentialID,
+        "user_handle": "-_8",
+      ]
+    )
+
+    XCTAssertNoThrow(try resource.validate(resourceTypes: [self.resourceType]))
+  }
+
+  func test_validate_rejectsPasskeyDTO_withoutUsername() throws {
+    let resource: ResourceDTO = try self.passkeyDTO(
+      metadata: [
+        "name": "webauthn.io",
+        "rp_id": "webauthn.io",
+        "credential_id": credentialID,
+        "user_handle": "-_8",
+      ]
+    )
+
+    XCTAssertThrowsError(try resource.validate(resourceTypes: [self.resourceType]))
+  }
+
+  func test_validate_rejectsStoredPasskeySecret_withoutObjectType() {
+    var resource: Resource = self.passkeyWithSecret()
+    resource.id = .init(rawValue: PassboltID())
+    XCTAssertNoThrow(try resource.validate())
+
+    resource.secret.object_type = .null
+    XCTAssertThrowsError(try resource.validate())
+  }
+
+  func test_validate_acceptsNewPasskeySecret_withoutObjectType() {
+    var resource: Resource = self.passkeyWithSecret()
+    resource.secret.object_type = .null
+
+    // added when the form is sent
+    XCTAssertNoThrow(try resource.validate())
   }
 
   func test_validate_rejectsPasskeyDTO_withPRFSupportNotStoredAsBoolean() throws {
@@ -208,6 +326,7 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
     let metadata: (JSON) throws -> ResourceMetadataDTO = { (prfSupport: JSON) -> ResourceMetadataDTO in
       let json: JSON = [
         "name": "webauthn.io",
+        "username": "alice",
         "rp_id": "webauthn.io",
         "credential_id": .string(credentialID),
         "user_handle": "-_8",
@@ -379,6 +498,8 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
       "login.webauthn.io",
       "localhost",
       "xn--bcher-kva.example",
+      "_service.webauthn.io",
+      "123.webauthn.io",
       String(repeating: "a", count: 63) + ".io",
     ]
     for relyingPartyID: String in relyingPartyIDs {
@@ -399,6 +520,12 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
       "web authn.io",
       "webauthn.io.",
       String(repeating: "a", count: 64) + ".io",
+      "WebAuthn.io",
+      "webauthn.io:443",
+      "192.168.0.1",
+      "webauthn._io",
+      "webauthn.123",
+      "bücher.example",
     ]
     for relyingPartyID: String in relyingPartyIDs {
       var resource: Resource = self.passkeyWithSecret()
@@ -445,9 +572,11 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
   private func passkeyWithSecret() -> Resource {
     var resource: Resource = .init(type: self.resourceType)
     resource.meta.name = .string("webauthn.io")
+    resource.meta.username = .string("alice")
     resource.meta.rp_id = .string("webauthn.io")
     resource.meta.credential_id = .string(credentialID)
     resource.meta.user_handle = .string("-_8")
+    resource.secret.object_type = .string("PASSBOLT_SECRET_DATA")
     resource.secret.resource_type_slug = .string("v5-passkey")
     resource.secret.private_key = .string(Data(repeating: 0x0A, count: 138).base64URLEncodedString())
     resource.secret.algorithm = .integer(-7)

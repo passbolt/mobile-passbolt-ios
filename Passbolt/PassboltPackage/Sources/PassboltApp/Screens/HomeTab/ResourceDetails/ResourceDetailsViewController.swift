@@ -407,10 +407,13 @@ extension ResourceDetailsViewController {
   if resource.isPasskey {
     for fieldName: ResourceFieldName in ResourceDetailsSectionViewModel.passkeySectionFields {
       if let fieldModel: ResourceDetailsFieldViewModel = fieldModelsByName.removeValue(forKey: fieldName) {
-        // empty URL is not displayed for passkeys
+        // empty URL is not displayed for passkeys, neither one outside the relying party domain
         if fieldName == .uri, case .placeholder = fieldModel.value {
           continue
         }
+        else if fieldName == .uri, !resource.isMainURIAllowed {
+          continue
+        }  // else displayed
         resourceSection.fields.append(fieldModel)
       }
     }

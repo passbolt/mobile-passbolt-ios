@@ -203,6 +203,29 @@ final class PasskeyAuthenticatorTests: XCTestCase {
     XCTAssertEqual(assertion.authenticatorData[32], 0x1D)  // UP | UV | BE | BS
   }
 
+  func test_signAssertion_fails_withSEC1PrivateKey() {
+    // SEC1 ECPrivateKey, a P-256 key CryptoKit reads but the stored format does not allow
+    let rawKey: Data = P256.Signing.PrivateKey().rawRepresentation
+    var sec1: Data = .init([
+      0x30, 0x31,  // SEQUENCE, 49 bytes
+      0x02, 0x01, 0x01,  // INTEGER, 1 byte: version 1
+      0x04, 0x20,  // OCTET STRING, 32 bytes: the key
+    ])
+    sec1.append(rawKey)
+    sec1.append(contentsOf: [
+      0xA0, 0x0A,  // [0], 10 bytes: curve parameters
+      0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07,  // OID 1.2.840.10045.3.1.7, prime256v1
+    ])
+
+    XCTAssertThrowsError(
+      try PasskeyAuthenticator.signAssertion(
+        relyingPartyID: self.relyingPartyID,
+        clientDataHash: self.clientDataHash,
+        privateKey: sec1
+      )
+    )
+  }
+
   func test_signAssertion_fails_withInvalidPrivateKey() {
     XCTAssertThrowsError(
       try PasskeyAuthenticator.signAssertion(

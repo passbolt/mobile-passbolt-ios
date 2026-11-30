@@ -44,6 +44,7 @@ extension PasskeyCredentials {
     let passkeysFetchDatabaseOperation: PasskeysFetchDatabaseOperation = try features.instance()
     let resourceEditPreparation: ResourceEditPreparation = try features.instance()
     let metadataSettings: MetadataSettingsService = try features.instance()
+    let metadataKeysService: MetadataKeysService = try features.instance()
     let randomness: OSRandomness = features.instance()
 
     @Sendable nonisolated func storedAvailability() async throws -> PasskeyAvailability {
@@ -56,6 +57,9 @@ extension PasskeyCredentials {
       // v4 as the default resource types does not switch passkeys off, only disallowing v5 creation does
       guard metadataSettings.typesSettings().allowCreationOfV5Resources
       else { return .v5CreationNotAllowed }
+      // a new passkey is personal, a shared key is needed only when personal keys are not allowed
+      guard metadataKeysService.determineKeyType(false) != nil
+      else { return .metadataKeyUnavailable }
       return .available
     }
 
@@ -130,7 +134,7 @@ extension PasskeyCredentials {
       )
       let resourceEditForm: ResourceEditForm = try await editFeatures.instance()
       resourceEditForm.update(\.meta.name, to: storedRelyingPartyID)
-      resourceEditForm.update(\.meta.username, to: parameters.userName)
+      resourceEditForm.update(\.meta.username, to: PasskeyCredential.storedUserName(parameters.userName))
       resourceEditForm.update(\.meta.rp_id, to: storedRelyingPartyID)
       resourceEditForm.update(\.meta.credential_id, to: credentialID)
       resourceEditForm.update(\.meta.user_handle, to: parameters.userHandle.base64URLEncodedString())
@@ -219,11 +223,18 @@ extension PasskeyCredentials {
       else { throw PasskeyCredentialError.error(.invalidSecret) }
 
       // the requested ID, the relying party verifies the hash of the exact ID it asked with
-      let assertion: PasskeyAuthenticator.Assertion = try PasskeyAuthenticator.signAssertion(
-        relyingPartyID: parameters.relyingPartyID,
-        clientDataHash: parameters.clientDataHash,
-        privateKey: privateKey
-      )
+      let assertion: PasskeyAuthenticator.Assertion
+      do {
+        assertion = try PasskeyAuthenticator.signAssertion(
+          relyingPartyID: parameters.relyingPartyID,
+          clientDataHash: parameters.clientDataHash,
+          privateKey: privateKey
+        )
+      }
+      catch {
+        // a key in another format or of another curve
+        throw PasskeyCredentialError.error(.invalidSecret)
+      }
       // PRF secrets are used only after the secret was verified to be bound to this passkey,
       // the user is always verified, so the secret for user verification is the one evaluated
       let prfOutput: PasskeyPRFOutput?

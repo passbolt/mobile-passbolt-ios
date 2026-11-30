@@ -23,7 +23,9 @@
 
 import Display
 import FeatureScopes
+import Metadata
 import Resources
+import SharedUIComponents
 
 internal final class PasskeyRegistrationViewController: ViewController {
 
@@ -82,6 +84,10 @@ extension PasskeyRegistrationViewController {
   internal final func activate() async {
     guard !self.activated else { return }
     self.activated = true
+    await self.runRegistration()
+  }
+
+  private func runRegistration() async {
     do {
       try await self.register()
     }
@@ -90,14 +96,40 @@ extension PasskeyRegistrationViewController {
       // never retried, the resource may already be stored on the server
       // and a second attempt would create another passkey
     }
+    catch let error as MetadataPinnedKeyValidationError {
+      // stays below the dialog, the way out when the key is not trusted
+      self.showFailure(error)
+      await presentMetadataPinnedKeyValidation(
+        features: self.features,
+        reason: error.reason,
+        onTrustedKey: { [weak self] in
+          await self?.registerWithTrustedKey()
+        }
+      )
+    }
     catch {
       // also a cancellation coming from elsewhere, the saving screen has no close button
-      let failure: TheError = error.logged()
-      self.failure = failure
-      let message: DisplayableString = failure.displayableMessage
-      self.viewState.update { (state: inout ViewState) in
-        state.phase = .failed(message: message)
-      }
+      self.showFailure(error)
+    }
+  }
+
+  /// The key is checked before anything is sent, registering again cannot create a second passkey.
+  private func registerWithTrustedKey() async {
+    self.failure = .none
+    self.viewState.update { (state: inout ViewState) in
+      state.phase = .registering
+    }
+    await self.runRegistration()
+  }
+
+  private func showFailure(
+    _ error: Error
+  ) {
+    let failure: TheError = error.logged()
+    self.failure = failure
+    let message: DisplayableString = failure.displayableMessage
+    self.viewState.update { (state: inout ViewState) in
+      state.phase = .failed(message: message)
     }
   }
 

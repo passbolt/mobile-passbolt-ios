@@ -31,9 +31,11 @@ final class PasskeyRequestLimitsTests: XCTestCase {
   // MARK: - Registration
 
   func test_registration_isWithinLimits_atTheLimits() {
+    // four labels: 63 + 1 + 63 + 1 + 63 + 1 + 61 = 253 characters
+    let label: String = String(repeating: "a", count: 63)
     XCTAssertTrue(
       registration(
-        relyingPartyID: String(repeating: "a", count: 253),
+        relyingPartyID: [label, label, label, String(repeating: "a", count: 61)].joined(separator: "."),
         userName: String(repeating: "a", count: 255),
         userHandle: Data(repeating: 0x01, count: 64),
         excludedCredentialIDs: [Data(repeating: 0x01, count: 1023)]
@@ -43,10 +45,30 @@ final class PasskeyRequestLimitsTests: XCTestCase {
   }
 
   func test_registration_isNotWithinLimits_withOversizedValue() {
-    XCTAssertFalse(registration(relyingPartyID: String(repeating: "a", count: 254)).isWithinLimits)
-    XCTAssertFalse(registration(userName: String(repeating: "a", count: 256)).isWithinLimits)
+    let label: String = String(repeating: "a", count: 63)
+    let oversizedRelyingPartyID: String = [label, label, label, String(repeating: "a", count: 62)]
+      .joined(separator: ".")
+    XCTAssertFalse(registration(relyingPartyID: oversizedRelyingPartyID).isWithinLimits)
     XCTAssertFalse(registration(userHandle: Data(repeating: 0x01, count: 65)).isWithinLimits)
     XCTAssertFalse(registration(excludedCredentialIDs: [Data(repeating: 0x01, count: 1024)]).isWithinLimits)
+  }
+
+  func test_registration_isNotWithinLimits_withRelyingPartyIDWhichIsNotHost() {
+    let relyingPartyIDs: Array<String> = [
+      "webauthn.io:443",
+      "192.168.0.1",
+      "webauthn.io.",
+      "web authn.io",
+      "bücher.example",
+    ]
+    for relyingPartyID: String in relyingPartyIDs {
+      XCTAssertFalse(registration(relyingPartyID: relyingPartyID).isWithinLimits, "Expected \(relyingPartyID) refused")
+    }
+  }
+
+  func test_registration_isWithinLimits_withRelyingPartyIDInUpperCase() {
+    // stored in lower case
+    XCTAssertTrue(registration(relyingPartyID: "WebAuthn.IO").isWithinLimits)
   }
 
   func test_registration_isNotWithinLimits_withEmptyIdentifiers() {
@@ -57,6 +79,10 @@ final class PasskeyRequestLimitsTests: XCTestCase {
 
   func test_registration_isWithinLimits_withEmptyUserName() {
     XCTAssertTrue(registration(userName: "").isWithinLimits)
+  }
+
+  func test_registration_isWithinLimits_withLongUserName() {
+    XCTAssertTrue(registration(userName: String(repeating: "a", count: 256)).isWithinLimits)
   }
 
   // MARK: - Assertion

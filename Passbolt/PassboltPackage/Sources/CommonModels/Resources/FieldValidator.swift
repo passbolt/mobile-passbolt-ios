@@ -83,20 +83,11 @@ extension FieldValidator where Value == String {
     }
   )
 
-  /// Host name: dot separated labels of letters, digits and hyphens, 1 to 63 characters each,
-  /// not starting or ending with a hyphen.
+  /// Host name of a relying party, see `PasskeyCredential.isValidRelyingPartyID`.
   /// Stored, not computed: validators compare by identity, a new instance would break specification equality.
   public static let host: FieldValidator<String> = .init(
     rule: { (value: String) throws -> Void in
-      let labels: Array<Substring> = value.split(separator: ".", omittingEmptySubsequences: false)
-      let isValid: Bool = labels.allSatisfy { (label: Substring) -> Bool in
-        !label.isEmpty
-          && label.count <= 63
-          && !label.hasPrefix("-")
-          && !label.hasSuffix("-")
-          && label.rangeOfCharacter(from: CharacterSet.hostLabel.inverted) == nil
-      }
-      if !isValid {
+      if !PasskeyCredential.isValidRelyingPartyID(value) {
         throw ValidationError.error(
           "Value is not valid host name"
         )
@@ -115,10 +106,5 @@ extension CharacterSet {
   /// Base64url alphabet (RFC 4648 §5), without padding.
   fileprivate static let base64URL: CharacterSet = .init(
     charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-  )
-
-  /// Characters allowed in a single host name label.
-  fileprivate static let hostLabel: CharacterSet = .init(
-    charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-"
   )
 }

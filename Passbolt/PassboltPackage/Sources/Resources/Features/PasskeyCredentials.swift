@@ -74,6 +74,8 @@ public enum PasskeyAvailability: Sendable, Equatable {
   case unsupportedServer
   /// The organisation does not allow creating v5 resources, existing passkeys can still be used.
   case v5CreationNotAllowed
+  /// No key is available to encrypt the metadata of a new passkey, existing passkeys can still be used.
+  case metadataKeyUnavailable
 }
 
 public struct PasskeyRegistrationParameters: Sendable, Equatable {
@@ -235,6 +237,9 @@ extension PasskeyCredentialError.Reason {
 
     case .unavailable(.v5CreationNotAllowed):
       return "error.passkey.v5.creation.not.allowed"
+
+    case .unavailable(.metadataKeyUnavailable):
+      return "error.passkey.metadata.key.unavailable"
 
     case .unavailable(.available):
       return "error.passkey.unavailable"
