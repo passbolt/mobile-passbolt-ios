@@ -93,6 +93,11 @@ extension ResourceUpdater {
       guard hasMetadataSource(resource, knownResourceTypes: knownResourceTypes)
       else { return ResourceDTO?.none }
 
+      let slug: ResourceSpecification.Slug? =
+        knownResourceTypes
+        .first(where: { (resourceType: ResourceTypeDTO) -> Bool in resourceType.id == resource.typeID })?
+        .specification.slug
+
       do {
         if let armored = resource.metadataArmoredMessage,
           let keyId = resource.metadataKeyId,
@@ -107,7 +112,7 @@ extension ResourceUpdater {
             decryptionType
           ) {
             let metadata: ResourceMetadataDTO = try .init(resourceId: resource.id, data: decryptedMetadataData)
-            try metadata.validate(with: resource)
+            try metadata.validate(with: resource, slug: slug)
             resource.metadata = metadata
           }
 
@@ -116,7 +121,7 @@ extension ResourceUpdater {
         else {
           var resource = resource
           let metadata: ResourceMetadataDTO = try .init(resource: resource)
-          try metadata.validate(with: resource)
+          try metadata.validate(with: resource, slug: slug)
           resource.metadata = metadata
           return resource
         }

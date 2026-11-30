@@ -148,10 +148,15 @@ extension ResourceMetadataDTO {
 
 extension ResourceMetadataDTO {
   /// Validate the resource metadata.
-  /// > Throws:
-  /// > - `EntityValidationError` if the metadata is invalid.
-  /// > - `InvalidValue` if the metadata is invalid.
-  public func validate(with resource: ResourceDTO) throws {
+  /// - Parameters:
+  ///   - resource: Resource the metadata belongs to.
+  ///   - slug: Type of the resource, a passkey follows its own schema rules.
+  /// - Throws: `EntityValidationError` when the fields do not match the metadata JSON, `InvalidValue` when a field
+  ///   breaks a validation rule, a decoding or custom field error when the metadata JSON itself is invalid.
+  public func validate(
+    with resource: ResourceDTO,
+    slug: ResourceSpecification.Slug?
+  ) throws {
     // validate internal state
     let json: JSON = try JSONDecoder.default.decode(JSON.self, from: data)
     guard json[keyPath: \.name].stringValue == name
@@ -197,7 +202,13 @@ extension ResourceMetadataDTO {
     }
 
     // Validate fields
-    if name.count > Self.maxNameLength {
+    // passkey schema allows an empty name and counts lengths in code points
+    let isPasskey: Bool = slug == .v5Passkey
+    let length: (String) -> Int = { (value: String) -> Int in
+      isPasskey ? value.unicodeScalars.count : value.count
+    }
+
+    if length(name) > Self.maxNameLength {
       throw InvalidValue.tooLong(
         validationRule: ValidationRule.nameTooLong,
         value: name,
@@ -205,7 +216,7 @@ extension ResourceMetadataDTO {
       )
     }
 
-    if name.isEmpty {
+    if name.isEmpty, !isPasskey {
       throw InvalidValue.invalid(
         validationRule: ValidationRule.nameEmpty,
         value: name,
@@ -214,7 +225,7 @@ extension ResourceMetadataDTO {
     }
 
     if let username = username {
-      if username.count > Self.maxUsernameLength {
+      if length(username) > Self.maxUsernameLength {
         throw InvalidValue.tooLong(
           validationRule: ValidationRule.usernameTooLong,
           value: username,
@@ -224,7 +235,7 @@ extension ResourceMetadataDTO {
     }
 
     if let description = description {
-      if description.count > Self.maxDescriptionLength {
+      if length(description) > Self.maxDescriptionLength {
         throw InvalidValue.tooLong(
           validationRule: ValidationRule.descriptionTooLong,
           value: description,

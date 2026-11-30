@@ -286,13 +286,13 @@ extension ResourceSpecification {
     .init(
       slug: .v5Passkey,
       metaFields: [
-        .metaName,
+        .metaPasskeyName,
         // the resource type requires the field, but an empty value is valid,
         // required fields are rejected when empty, the registration always writes it instead
-        .metaUsername,
+        .metaPasskeyUsername,
         .metaMainURI,
         .metaURIs,
-        .metaDescription,
+        .metaPasskeyDescription,
         .metaAppearance,
         .metaPasskey,
       ],
@@ -397,6 +397,51 @@ extension ResourceFieldSpecification {
     )
   }
 
+  /// `metaName` of a passkey, its schema counts the length in code points.
+  fileprivate static var metaPasskeyName: Self {
+    .init(
+      path: \.meta.name,
+      name: .name,
+      content: .string(
+        minLength: .none,
+        maxLength: Self.maxNameLength,
+        validators: [.maxNameCodePoints]
+      ),
+      required: false,
+      encrypted: false
+    )
+  }
+
+  /// `metaUsername` of a passkey, its schema counts the length in code points.
+  fileprivate static var metaPasskeyUsername: Self {
+    .init(
+      path: \.meta.username,
+      name: .username,
+      content: .string(
+        minLength: .none,
+        maxLength: Self.maxUsernameLength,
+        validators: [.maxUsernameCodePoints]
+      ),
+      required: false,
+      encrypted: false
+    )
+  }
+
+  /// `metaDescription` of a passkey, its schema counts the length in code points.
+  fileprivate static var metaPasskeyDescription: Self {
+    .init(
+      path: \.meta.description,
+      name: .description,
+      content: .string(
+        minLength: .none,
+        maxLength: Self.maxDescriptionLength,
+        validators: [.maxDescriptionCodePoints]
+      ),
+      required: false,
+      encrypted: false
+    )
+  }
+
   fileprivate static var metaAppearance: Self {
     .init(
       path: \.meta.icon,
@@ -450,7 +495,8 @@ extension ResourceFieldSpecification {
       name: .username,
       content: .string(
         minLength: .none,
-        maxLength: Self.maxUsernameLength
+        maxLength: Self.maxUsernameLength,
+        validators: [.maxUsernameCodePoints]
       ),
       // the resource type requires the field, but an empty value is valid,
       // required fields are rejected when empty, the binding with the metadata requires it instead

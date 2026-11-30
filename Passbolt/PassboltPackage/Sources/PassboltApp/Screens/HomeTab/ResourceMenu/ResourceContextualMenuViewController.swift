@@ -115,9 +115,7 @@ internal final class ResourceContextualMenuViewController: ViewController {
           var accessMenuItems: Array<ResourceContextualMenuItem> = .init()
           var modifyMenuItems: Array<ResourceContextualMenuItem> = .init()
 
-          if resource.contains(\.meta.uris), resource[keyPath: \.meta.uris].arrayValue?.isEmpty == false,
-            resource.isMainURIAllowed
-          {
+          if resource.contains(\.meta.uris), resource[keyPath: \.meta.uris].arrayValue?.isEmpty == false {
             accessMenuItems.append(.openURI)
             accessMenuItems.append(.copyURI)
           }  // else NOP

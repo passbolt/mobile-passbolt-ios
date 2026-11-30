@@ -367,6 +367,49 @@ final class PasskeyResourceSpecificationTests: XCTestCase {
     XCTAssertNoThrow(try resource.validate())
   }
 
+  func test_validate_acceptsEmptyName() {
+    var resource: Resource = self.passkeyWithSecret()
+    resource.meta.name = .string("")
+
+    XCTAssertNoThrow(try resource.validate())
+  }
+
+  func test_validate_rejectsName_overLimitInCodePoints() {
+    var resource: Resource = self.passkeyWithSecret()
+    // 128 characters, each a letter with a combining accent, 256 code points
+    resource.meta.name = .string(String(repeating: "e\u{0301}", count: 128))
+
+    XCTAssertThrowsError(try resource.validate())
+  }
+
+  func test_validate_rejectsDescription_overLimitInCodePoints() {
+    var resource: Resource = self.passkeyWithSecret()
+    // 5 001 characters, 10 002 code points
+    resource.meta.description = .string(String(repeating: "e\u{0301}", count: 5_001))
+
+    XCTAssertThrowsError(try resource.validate())
+  }
+
+  func test_validated_rejectsSecretUsername_overLimitInCodePoints() {
+    var resource: Resource = self.passkeyWithSecret()
+    // checked on its own, the whole resource validation fails earlier on the metadata copy
+    resource.secret.username = .string(String(repeating: "e\u{0301}", count: 127))
+    XCTAssertTrue(resource.validated(\.secret.username).isValid)
+
+    resource.secret.username = .string(String(repeating: "e\u{0301}", count: 128))
+
+    XCTAssertFalse(resource.validated(\.secret.username).isValid)
+  }
+
+  func test_validate_rejectsUsername_overLimitInCodePoints() {
+    var resource: Resource = self.passkeyWithSecret()
+    let username: String = String(repeating: "e\u{0301}", count: 128)
+    resource.meta.username = .string(username)
+    resource.secret.username = .string(username)
+
+    XCTAssertThrowsError(try resource.validate())
+  }
+
   func test_validate_acceptsPRFSupportFlag() {
     var resource: Resource = self.passkeyWithSecret()
     resource.meta.passkey.prf_support = .bool(true)

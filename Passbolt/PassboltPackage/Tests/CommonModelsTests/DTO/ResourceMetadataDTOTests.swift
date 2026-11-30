@@ -63,7 +63,7 @@ final class ResourceMetadataDTOTests: TestCase {
 
     let metadata = try ResourceMetadataDTO(resource: resource)
     verifyIfTriggersValidationError(
-      try metadata.validate(with: resource),
+      try metadata.validate(with: resource, slug: .none),
       validationRule: ResourceMetadataDTO.ValidationRule.nameTooLong
     )
   }
@@ -73,7 +73,7 @@ final class ResourceMetadataDTOTests: TestCase {
 
     let metadata = try ResourceMetadataDTO(resource: resource)
     verifyIfTriggersValidationError(
-      try metadata.validate(with: resource),
+      try metadata.validate(with: resource, slug: .none),
       validationRule: ResourceMetadataDTO.ValidationRule.nameEmpty
     )
   }
@@ -84,7 +84,7 @@ final class ResourceMetadataDTOTests: TestCase {
 
     let metadata = try ResourceMetadataDTO(resource: resource)
     verifyIfTriggersValidationError(
-      try metadata.validate(with: resource),
+      try metadata.validate(with: resource, slug: .none),
       validationRule: ResourceMetadataDTO.ValidationRule.usernameTooLong
     )
   }
@@ -95,7 +95,51 @@ final class ResourceMetadataDTOTests: TestCase {
 
     let metadata = try ResourceMetadataDTO(resource: resource)
     verifyIfTriggersValidationError(
-      try metadata.validate(with: resource),
+      try metadata.validate(with: resource, slug: .none),
+      validationRule: ResourceMetadataDTO.ValidationRule.descriptionTooLong
+    )
+  }
+
+  func test_resourceValidation_passkeyNameMayBeEmpty() throws {
+    let resource: ResourceDTO = createResourceDTO(name: "")
+
+    let metadata: ResourceMetadataDTO = try ResourceMetadataDTO(resource: resource)
+    XCTAssertNoThrow(try metadata.validate(with: resource, slug: .v5Passkey))
+  }
+
+  func test_resourceValidation_passkeyNameLengthCountsCodePoints() throws {
+    // 128 characters, each a letter with a combining accent, 256 code points
+    let name: String = String(repeating: "e\u{0301}", count: 128)
+    let resource: ResourceDTO = createResourceDTO(name: name)
+
+    let metadata: ResourceMetadataDTO = try ResourceMetadataDTO(resource: resource)
+    XCTAssertNoThrow(try metadata.validate(with: resource, slug: .none))
+    verifyIfTriggersValidationError(
+      try metadata.validate(with: resource, slug: .v5Passkey),
+      validationRule: ResourceMetadataDTO.ValidationRule.nameTooLong
+    )
+  }
+
+  func test_resourceValidation_passkeyUsernameLengthCountsCodePoints() throws {
+    let username: String = String(repeating: "e\u{0301}", count: 128)
+    let resource: ResourceDTO = createResourceDTO(name: "webauthn.io", username: username)
+
+    let metadata: ResourceMetadataDTO = try ResourceMetadataDTO(resource: resource)
+    verifyIfTriggersValidationError(
+      try metadata.validate(with: resource, slug: .v5Passkey),
+      validationRule: ResourceMetadataDTO.ValidationRule.usernameTooLong
+    )
+  }
+
+  func test_resourceValidation_passkeyDescriptionLengthCountsCodePoints() throws {
+    // 5 001 characters, 10 002 code points
+    let description: String = String(repeating: "e\u{0301}", count: 5_001)
+    let resource: ResourceDTO = createResourceDTO(name: "webauthn.io", description: description)
+
+    let metadata: ResourceMetadataDTO = try ResourceMetadataDTO(resource: resource)
+    XCTAssertNoThrow(try metadata.validate(with: resource, slug: .none))
+    verifyIfTriggersValidationError(
+      try metadata.validate(with: resource, slug: .v5Passkey),
       validationRule: ResourceMetadataDTO.ValidationRule.descriptionTooLong
     )
   }
@@ -105,7 +149,7 @@ final class ResourceMetadataDTOTests: TestCase {
     let metadata = try ResourceMetadataDTO(resource: resource)
     resource = createResourceDTO(name: "test name")  // regenerate resource to generate new typeID
     verifyIfTriggersValidationError(
-      try metadata.validate(with: resource),
+      try metadata.validate(with: resource, slug: .none),
       validationRule: ResourceMetadataDTO.ValidationRule.resourceTypeMismatch
     )
   }
@@ -131,7 +175,7 @@ final class ResourceMetadataDTOTests: TestCase {
     let modifiedData = try JSONEncoder.default.encode(modifiedJson)
     metadata = try ResourceMetadataDTO(resourceId: resource.id, data: modifiedData)
 
-    XCTAssertNoThrow(try metadata.validate(with: resource))
+    XCTAssertNoThrow(try metadata.validate(with: resource, slug: .none))
   }
 
   func test_resourceValidation_customFieldsValidation_succeedsForFieldWithoutKey() throws {
@@ -145,7 +189,7 @@ final class ResourceMetadataDTOTests: TestCase {
       for: resource
     )
 
-    XCTAssertNoThrow(try metadata.validate(with: resource))
+    XCTAssertNoThrow(try metadata.validate(with: resource, slug: .none))
   }
 
   func test_resourceValidation_customFieldsValidation_failsForKeyTooLong() throws {
@@ -160,7 +204,7 @@ final class ResourceMetadataDTOTests: TestCase {
     )
 
     verifyIfTriggersValidationError(
-      try metadata.validate(with: resource),
+      try metadata.validate(with: resource, slug: .none),
       validationRule: ResourceCustomFieldDTO.ValidationRule.keyTooLong
     )
   }
@@ -179,7 +223,7 @@ final class ResourceMetadataDTOTests: TestCase {
     let modifiedData = try JSONEncoder.default.encode(modifiedJson)
     metadata = try ResourceMetadataDTO(resourceId: resource.id, data: modifiedData)
 
-    XCTAssertNoThrow(try metadata.validate(with: resource))
+    XCTAssertNoThrow(try metadata.validate(with: resource, slug: .none))
   }
 
   func test_resourceValidation_customFieldsValidation_failsForValueTooLong() throws {
@@ -195,7 +239,7 @@ final class ResourceMetadataDTOTests: TestCase {
     )
 
     verifyIfTriggersValidationError(
-      try metadata.validate(with: resource),
+      try metadata.validate(with: resource, slug: .none),
       validationRule: ResourceCustomFieldDTO.ValidationRule.valueTooLong
     )
   }
@@ -211,7 +255,7 @@ final class ResourceMetadataDTOTests: TestCase {
       for: resource
     )
 
-    XCTAssertNoThrow(try metadata.validate(with: resource))
+    XCTAssertNoThrow(try metadata.validate(with: resource, slug: .none))
     XCTAssertEqual(metadata.customFields.count, 1)
     XCTAssertNil(metadata.customFields.first?.secret)
     XCTAssertNil(metadata.customFields.first?.metadata?.key)
@@ -229,7 +273,7 @@ final class ResourceMetadataDTOTests: TestCase {
       for: resource
     )
 
-    XCTAssertNoThrow(try metadata.validate(with: resource))
+    XCTAssertNoThrow(try metadata.validate(with: resource, slug: .none))
     XCTAssertEqual(metadata.customFields.first?.metadata?.key, "valid_key")
     XCTAssertNil(metadata.customFields.first?.secret)
     XCTAssertNil(metadata.customFields.first?.value)

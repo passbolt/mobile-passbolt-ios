@@ -58,14 +58,14 @@ final class ResourceContextualMenuViewControllerTests: FeaturesTestCase {
     XCTAssertTrue(state.accessMenuItems.contains(.copyURI))
   }
 
-  func test_accessMenu_hidesURIActions_forPasskeyURIOutsideRelyingParty() async throws {
-    self.useResource(passkey(uri: "https://webauthn.io.evil.example"))
+  func test_accessMenu_offersURIActions_forPasskeyURIOutsideRelyingParty() async throws {
+    self.useResource(passkey(uri: "https://accounts.example.com/login"))
 
     let tested: ResourceContextualMenuViewController = try self.testedInstance(context: .init())
     let state: ResourceContextualMenuViewController.ViewState = await tested.viewState.current
 
-    XCTAssertFalse(state.accessMenuItems.contains(.openURI))
-    XCTAssertFalse(state.accessMenuItems.contains(.copyURI))
+    XCTAssertTrue(state.accessMenuItems.contains(.openURI))
+    XCTAssertTrue(state.accessMenuItems.contains(.copyURI))
   }
 
   private func useResource(

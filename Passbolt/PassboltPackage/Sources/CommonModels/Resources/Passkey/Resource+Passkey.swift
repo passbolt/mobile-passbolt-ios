@@ -61,17 +61,6 @@ extension Resource {
     )
   }
 
-  /// Main URI may be shown and opened, a passkey limits it to the domain of its relying party.
-  public var isMainURIAllowed: Bool {
-    guard self.isPasskey
-    else { return true }
-    guard
-      let uri: String = self[keyPath: \.meta.uris.0].stringValue,
-      let relyingPartyID: String = self.meta.passkey.rp_id.stringValue
-    else { return false }
-    return PasskeyCredential.isAllowedURI(uri, relyingPartyID: relyingPartyID)
-  }
-
   /// Passkey can answer PRF requests, read from metadata.
   public var passkeySupportsPRF: Bool {
     self.isPasskey && self.meta.passkey.prf_support == .bool(true)

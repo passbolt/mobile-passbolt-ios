@@ -94,6 +94,32 @@ extension FieldValidator where Value == String {
       }
     }
   )
+
+  static let maxNameCodePoints: FieldValidator<String> = .maxCodePoints(
+    ResourceFieldSpecification.maxNameLength
+  )
+
+  static let maxUsernameCodePoints: FieldValidator<String> = .maxCodePoints(
+    ResourceFieldSpecification.maxUsernameLength
+  )
+
+  static let maxDescriptionCodePoints: FieldValidator<String> = .maxCodePoints(
+    ResourceFieldSpecification.maxDescriptionLength
+  )
+
+  private static func maxCodePoints(
+    _ limit: Int
+  ) -> FieldValidator<String> {
+    .init(
+      rule: { (value: String) throws -> Void in
+        if value.unicodeScalars.count > limit {
+          throw ValidationError.error(
+            "Value is too long"
+          )
+        }
+      }
+    )
+  }
 }
 
 extension CharacterSet {
