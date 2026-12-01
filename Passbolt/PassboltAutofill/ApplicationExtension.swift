@@ -293,6 +293,16 @@ extension PasskeyRegistrationRequest {
     else {
       prf = .none  // not requested, or no extension support before iOS 18
     }
+    let requiresLargeBlob: Bool
+    if #available(iOS 18.0, *),
+      case .registration(let extensionInput) = request.extensionInput,
+      extensionInput.largeBlob?.supportRequirement == .required
+    {
+      requiresLargeBlob = true
+    }
+    else {
+      requiresLargeBlob = false  // preferred or not requested, unknown before iOS 18
+    }
     self.init(
       relyingPartyID: identity.relyingPartyIdentifier,
       userName: identity.userName,
@@ -302,7 +312,8 @@ extension PasskeyRegistrationRequest {
         algorithm.rawValue
       },
       excludedCredentialIDs: excludedCredentialIDs,
-      prf: prf
+      prf: prf,
+      requiresLargeBlob: requiresLargeBlob
     )
   }
 }

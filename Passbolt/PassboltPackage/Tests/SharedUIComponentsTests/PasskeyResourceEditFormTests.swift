@@ -29,7 +29,7 @@ import TestExtensions
 @MainActor
 final class PasskeyResourceEditFormTests: XCTestCase {
 
-  func test_mainForm_ofPasskey_allowsEditingDescriptionAndAppearanceOnly() async {
+  func test_mainForm_ofPasskeyWithoutIdentity_hasNoFieldsAndAllowsDescriptionAndAppearanceOnly() async {
     let resource: Resource = .init(type: .init(id: .init(), slug: .v5Passkey))
 
     let mainForm: MainFormViewModel = await prepareMainFormViewModel(
@@ -41,6 +41,26 @@ final class PasskeyResourceEditFormTests: XCTestCase {
     XCTAssertTrue(mainForm.fields.isEmpty)
     XCTAssertTrue(mainForm.additionalOptions.isEmpty)
     XCTAssertEqual(mainForm.metadataOptions, [.editDescription, .editIcon])
+  }
+
+  func test_mainForm_ofPasskey_showsRelyingPartyAndUsernameReadOnly() async {
+    var resource: Resource = .init(type: .init(id: .init(), slug: .v5Passkey))
+    resource[keyPath: \.meta.passkey.rp_id] = .string("passbolt.com")
+    resource[keyPath: \.meta.username] = .string("ada@passbolt.com")
+
+    let mainForm: MainFormViewModel = await prepareMainFormViewModel(
+      for: resource,
+      edited: .init(),
+      countEntropy: { (_: String) async -> Entropy in .zero }
+    )
+
+    XCTAssertEqual(
+      mainForm.fields.map(\.value),
+      [
+        .readOnly("passbolt.com"),
+        .readOnly("ada@passbolt.com"),
+      ]
+    )
   }
 
   func test_mainForm_ofDefaultResource_stillAllowsAddingTOTP() async {

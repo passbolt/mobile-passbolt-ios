@@ -35,7 +35,7 @@ final internal class ConfirmPermissionsScreen: Screen {
   /// Title shown when the screen is a checkpoint on a submitted create or edit form.
   internal lazy var confirmTitle: XCUIElement = self.application.staticTexts["Confirm permissions"]
   /// Title shown when the operator opened the screen to share - it keeps the dedicated share screen's title.
-  internal lazy var shareTitle: XCUIElement = self.application.staticTexts["Share password"]
+  internal lazy var shareTitle: XCUIElement = self.application.staticTexts["Share resource"]
   internal lazy var confirmButton: XCUIElement = self.application.buttons["permissions.confirm.button"]
   internal lazy var cancelButton: XCUIElement = self.application.buttons["permissions.confirm.cancel"]
   internal lazy var addButton: XCUIElement = self.application.buttons["permissions.confirm.add"]

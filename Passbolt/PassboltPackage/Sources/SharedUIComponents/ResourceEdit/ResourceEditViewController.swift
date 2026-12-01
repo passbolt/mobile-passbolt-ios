@@ -709,14 +709,21 @@ public final class ResourceEditViewController: ViewController {
   let fieldPaths: Array<ResourceType.FieldPath> = resourceTypeSlug.mainFormFields
   var fields: Array<ResourceEditFieldViewModel> = .init()
   for fieldPath: ResourceType.FieldPath in fieldPaths {
-    if let fieldSpec: ResourceFieldSpecification = resource.type.fieldSpecification(for: fieldPath),
-      let fieldViewModel: ResourceEditFieldViewModel = await .init(
+    guard let fieldSpec: ResourceFieldSpecification = resource.type.fieldSpecification(for: fieldPath)
+    else { continue }
+    let fieldViewModel: ResourceEditFieldViewModel?
+    if resourceTypeSlug.mainFormFieldsAreReadOnly {
+      fieldViewModel = .readOnly(fieldSpec, in: resource)
+    }
+    else {
+      fieldViewModel = await .init(
         fieldSpec,
         in: resource,
         edited: edited.contains(fieldSpec.path),
         countEntropy: countEntropy
       )
-    {
+    }
+    if let fieldViewModel: ResourceEditFieldViewModel {
       fields.append(fieldViewModel)
     }
   }
@@ -870,6 +877,9 @@ internal struct ResourceEditFieldViewModel {
         // skipping entropy, it is derived from string
         return lString == rString
 
+      case (.readOnly(let lString), .readOnly(let rString)):
+        return lString == rString
+
       case _:
         return false
       }
@@ -891,6 +901,7 @@ internal struct ResourceEditFieldViewModel {
     )
     case totpSecret(Validated<String>)
     case pinCode(Validated<String>)
+    case readOnly(String)
   }
 
   internal var path: ResourceType.FieldPath
@@ -899,6 +910,39 @@ internal struct ResourceEditFieldViewModel {
   internal var encryptedMark: Bool?
   internal var value: Value
   internal var placeholder: DisplayableString
+
+  private init(
+    path: ResourceType.FieldPath,
+    name: DisplayableString,
+    requiredMark: Bool,
+    encryptedMark: Bool?,
+    value: Value,
+    placeholder: DisplayableString
+  ) {
+    self.path = path
+    self.name = name
+    self.requiredMark = requiredMark
+    self.encryptedMark = encryptedMark
+    self.value = value
+    self.placeholder = placeholder
+  }
+
+  /// A field shown without editing, `nil` when it has no value.
+  internal static func readOnly(
+    _ field: ResourceFieldSpecification,
+    in resource: Resource
+  ) -> Self? {
+    guard let value: String = resource[keyPath: field.path].stringValue, value.isEmpty == false
+    else { return nil }
+    return .init(
+      path: field.path,
+      name: field.name.displayable,
+      requiredMark: false,
+      encryptedMark: .none,
+      value: .readOnly(value),
+      placeholder: .raw("")
+    )
+  }
 
   internal init?(
     _ field: ResourceFieldSpecification,
@@ -1044,6 +1088,8 @@ internal struct ResourceEditFieldViewModel {
         return value
       case .pinCode(let value):
         return value
+      case .readOnly(let value):
+        return .valid(value)
       }
     }
     set {
@@ -1064,6 +1110,8 @@ internal struct ResourceEditFieldViewModel {
         self.value = .totpSecret(newValue)
       case .pinCode:
         self.value = .pinCode(newValue)
+      case .readOnly:
+        break  // never edited
       }
     }
   }
@@ -1136,9 +1184,15 @@ extension ResourceSpecification.Slug {
       return "resource.edit.section.totp.title"
     case .v5PinCode:
       return "resource.edit.section.pin_code.title"
+    case .v5Passkey:
+      return "resource.edit.section.passkey.title"
     default:
       return "resource.edit.section.password.title"
     }
+  }
+
+  fileprivate var mainFormFieldsAreReadOnly: Bool {
+    self == .v5Passkey
   }
 
   // name is excluded as it is edited outside of the form
@@ -1172,8 +1226,11 @@ extension ResourceSpecification.Slug {
         \.secret.pin_code
       ]
     case .v5Passkey:
-      // only name, description and appearance are editable, all outside of the main form
-      return []
+      // shown read-only, only name, description and appearance are editable
+      return [
+        \.meta.passkey.rp_id,
+        \.meta.username,
+      ]
     default:
       return [
         \.meta.uris.0,

@@ -44,6 +44,8 @@ public struct PasskeyRegistrationRequest: Sendable, Equatable {
   public let excludedCredentialIDs: Array<Data>
   /// PRF extension input, none when the relying party did not ask for PRF or the system is older than iOS 18.
   public let prf: PasskeyPRFRegistrationInput?
+  /// The relying party requires large blob support, which is not supported, the request is refused.
+  public let requiresLargeBlob: Bool
 
   public init(
     relyingPartyID: String,
@@ -52,7 +54,8 @@ public struct PasskeyRegistrationRequest: Sendable, Equatable {
     clientDataHash: Data,
     supportedAlgorithms: Array<Int>,
     excludedCredentialIDs: Array<Data> = .init(),
-    prf: PasskeyPRFRegistrationInput? = .none
+    prf: PasskeyPRFRegistrationInput? = .none,
+    requiresLargeBlob: Bool = false
   ) {
     self.relyingPartyID = relyingPartyID
     self.userName = userName
@@ -61,6 +64,7 @@ public struct PasskeyRegistrationRequest: Sendable, Equatable {
     self.supportedAlgorithms = supportedAlgorithms
     self.excludedCredentialIDs = excludedCredentialIDs
     self.prf = prf
+    self.requiresLargeBlob = requiresLargeBlob
   }
 
   /// ES256 is the only supported algorithm. An empty list means the relying party did not specify algorithms,

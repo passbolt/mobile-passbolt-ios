@@ -522,6 +522,26 @@ public struct ResourceEditView: ControlledView {
         }
       )
       .padding(bottom: 8)
+
+    case .readOnly(let value):
+      // plain text without the input frame, as on the details screen
+      ResourceFieldView(
+        name: fieldModel.name,
+        content: {
+          Text(value)
+            .text(
+              .leading,
+              lines: .none,
+              font: .inter(
+                ofSize: 14,
+                weight: .regular
+              ),
+              color: .passboltSecondaryText
+            )
+            .textSelection(.enabled)
+            .accessibilityIdentifier("text.value.\(fieldModel.name.string())")
+        }
+      )
     }
   }
 
@@ -609,7 +629,7 @@ internal struct ResourceEditView_Previews: PreviewProvider {
       using: ResourceEditViewController.passkeyPreviewDependencies,
       ready: { (controller: ResourceEditViewController) async -> Void in
         _ = await controller.viewState.current
-        // passkey main form is empty, show what is editable in advanced settings
+        // show what is editable in advanced settings
         controller.showAdvancedSettings()
       }
     )

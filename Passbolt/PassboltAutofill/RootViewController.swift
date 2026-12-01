@@ -113,7 +113,8 @@ import UIKit
       let passkeyRequest: ASPasskeyCredentialRequest = registrationRequest as? ASPasskeyCredentialRequest,
       let request: PasskeyRegistrationRequest = .init(passkeyRequest),
       request.acceptsES256,
-      request.isWithinLimits
+      request.isWithinLimits,
+      request.requiresLargeBlob == false
     else {
       return self.extensionContext.cancelRequest(withError: ASExtensionError(.failed))
     }
