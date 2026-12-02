@@ -70,8 +70,7 @@ extension NavigationStateRegistry: LoadableFeature {
       },
       setActive: { (state: NavigationState) in
         let id: ObjectIdentifier = ObjectIdentifier(state)
-        // Auto-register if not already registered
-        if registeredStates[id] == nil {
+        if registeredStates[id]?.value == nil {
           registeredStates[id] = WeakBox(state)
         }
         activeStateID = id
