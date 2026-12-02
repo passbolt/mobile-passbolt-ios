@@ -519,7 +519,7 @@ final class SessionDataAutofillIdentitiesTests: FeaturesTestCase {
       \ServerConfigurationFetchNetworkOperation.execute,
       with: always(
         ServerConfiguration.mock_default.with { (configuration: inout ServerConfiguration) in
-          configuration.plugins.passkeys = .init(interceptionEnabled: false)
+          configuration.plugins.passkeyResources = .init(interceptionEnabled: false)
         }
       )
     )
@@ -642,7 +642,7 @@ final class SessionDataAutofillIdentitiesTests: FeaturesTestCase {
       \ServerConfigurationFetchNetworkOperation.execute,
       with: always(
         ServerConfiguration.mock_default.with { (configuration: inout ServerConfiguration) in
-          configuration.plugins.passkeys = .init(interceptionEnabled: false)
+          configuration.plugins.passkeyResources = .init(interceptionEnabled: false)
         }
       )
     )

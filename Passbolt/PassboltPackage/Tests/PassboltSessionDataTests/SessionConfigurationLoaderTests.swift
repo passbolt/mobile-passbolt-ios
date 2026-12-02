@@ -94,7 +94,7 @@ final class SessionConfigurationLoaderTests: FeaturesTestCase {
             passwordPoliciesUpdate: .none,
             metadata: .none,
             passwordExpiry: .none,
-            passkeys: .none
+            passkeyResources: .none
           )
         )
       )
@@ -133,7 +133,7 @@ final class SessionConfigurationLoaderTests: FeaturesTestCase {
       \ServerConfigurationFetchNetworkOperation.execute,
       with: always(
         ServerConfiguration.mock_default.with { (configuration: inout ServerConfiguration) in
-          configuration.plugins.passkeys = .init(interceptionEnabled: false)
+          configuration.plugins.passkeyResources = .init(interceptionEnabled: false)
         }
       )
     )
@@ -181,7 +181,7 @@ final class SessionConfigurationLoaderTests: FeaturesTestCase {
             ),
             metadata: .init(enabled: false),
             passwordExpiry: .init(enabled: false),
-            passkeys: .none
+            passkeyResources: .none
           )
         )
       )
@@ -256,7 +256,7 @@ final class SessionConfigurationLoaderTests: FeaturesTestCase {
             ),
             metadata: .init(enabled: true),
             passwordExpiry: .init(enabled: false),
-            passkeys: .none
+            passkeyResources: .none
           )
         )
       )
@@ -319,7 +319,7 @@ final class SessionConfigurationLoaderTests: FeaturesTestCase {
             passwordPoliciesUpdate: .none,
             metadata: .none,
             passwordExpiry: .none,
-            passkeys: .none
+            passkeyResources: .none
           )
         )
       )
@@ -376,7 +376,7 @@ final class SessionConfigurationLoaderTests: FeaturesTestCase {
               enabled: false
             ),
             passwordExpiry: .init(enabled: false),
-            passkeys: .none
+            passkeyResources: .none
           )
         )
       )
@@ -471,7 +471,7 @@ final class SessionConfigurationLoaderTests: FeaturesTestCase {
             passwordPoliciesUpdate: .none,
             metadata: .none,
             passwordExpiry: .init(enabled: false),
-            passkeys: .none
+            passkeyResources: .none
           )
         )
       )

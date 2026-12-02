@@ -280,7 +280,7 @@ extension SessionData {
       do {
         let serverConfiguration: ServerConfiguration = try await serverConfigurationFetchNetworkOperation()
         // servers without the setting intercept passkeys, as the server default does
-        enabled = serverConfiguration.plugins.passkeys?.interceptionEnabled ?? true
+        enabled = serverConfiguration.plugins.passkeyResources?.interceptionEnabled ?? true
       }
       catch {
         error.logged()

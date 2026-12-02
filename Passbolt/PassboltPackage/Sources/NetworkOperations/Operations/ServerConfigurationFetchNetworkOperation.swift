@@ -141,7 +141,7 @@ extension ServerConfiguration {
     public var passwordPoliciesUpdate: PasswordPoliciesUpdate?
     public var metadata: Metadata?
     public var passwordExpiry: PasswordExpiry?
-    public var passkeys: Passkeys?
+    public var passkeyResources: PasskeyResources?
 
     public init(
       passwordPreview: PasswordPreview?,
@@ -153,7 +153,7 @@ extension ServerConfiguration {
       passwordPoliciesUpdate: PasswordPoliciesUpdate?,
       metadata: Metadata?,
       passwordExpiry: PasswordExpiry?,
-      passkeys: Passkeys?
+      passkeyResources: PasskeyResources?
     ) {
       self.passwordPreview = passwordPreview
       self.folders = folders
@@ -164,7 +164,7 @@ extension ServerConfiguration {
       self.passwordPoliciesUpdate = passwordPoliciesUpdate
       self.metadata = metadata
       self.passwordExpiry = passwordExpiry
-      self.passkeys = passkeys
+      self.passkeyResources = passkeyResources
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -178,7 +178,7 @@ extension ServerConfiguration {
       case passwordPoliciesUpdate = "passwordPoliciesUpdate"
       case metadata = "metadata"
       case passwordExpiry = "passwordExpiry"
-      case passkeys = "passkeys"
+      case passkeyResources = "passkeyResourceTypes"
     }
   }
 }
@@ -282,7 +282,7 @@ extension ServerConfiguration.Plugins {
     }
   }
 
-  public struct Passkeys: Decodable, Sendable {
+  public struct PasskeyResources: Decodable, Sendable {
 
     /// Kill switch of passkeys in AutoFill, missing on servers sending no value.
     public var interceptionEnabled: Bool?

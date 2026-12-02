@@ -29,34 +29,38 @@ final class ServerConfigurationDecodingTests: TestCase {
   func test_decode_providesNoPasskeysSetting_whenServerSendsNone() throws {
     let configuration: ServerConfiguration = try decode(plugins: #"{}"#)
 
-    XCTAssertNil(configuration.plugins.passkeys)
+    XCTAssertNil(configuration.plugins.passkeyResources)
   }
 
   func test_decode_providesNoInterceptionSetting_whenPasskeysPluginOmitsIt() throws {
-    let configuration: ServerConfiguration = try decode(plugins: #"{"passkeys":{"enabled":true}}"#)
+    let configuration: ServerConfiguration = try decode(plugins: #"{"passkeyResourceTypes":{"enabled":true}}"#)
 
-    XCTAssertNotNil(configuration.plugins.passkeys)
-    XCTAssertNil(configuration.plugins.passkeys?.interceptionEnabled)
+    XCTAssertNotNil(configuration.plugins.passkeyResources)
+    XCTAssertNil(configuration.plugins.passkeyResources?.interceptionEnabled)
   }
 
   func test_decode_providesInterceptionDisabled() throws {
     let configuration: ServerConfiguration = try decode(
-      plugins: #"{"passkeys":{"interceptionEnabled":false,"userVerificationPolicy":"required"}}"#
+      plugins: #"{"passkeyResourceTypes":{"interceptionEnabled":false,"userVerificationPolicy":"required"}}"#
     )
 
-    XCTAssertEqual(configuration.plugins.passkeys?.interceptionEnabled, false)
+    XCTAssertEqual(configuration.plugins.passkeyResources?.interceptionEnabled, false)
   }
 
   func test_decode_providesNoInterceptionSetting_whenValueIsNotBoolean() throws {
-    let configuration: ServerConfiguration = try decode(plugins: #"{"passkeys":{"interceptionEnabled":"0"}}"#)
+    let configuration: ServerConfiguration = try decode(
+      plugins: #"{"passkeyResourceTypes":{"interceptionEnabled":"0"}}"#
+    )
 
-    XCTAssertNil(configuration.plugins.passkeys?.interceptionEnabled)
+    XCTAssertNil(configuration.plugins.passkeyResources?.interceptionEnabled)
   }
 
   func test_decode_providesInterceptionEnabled() throws {
-    let configuration: ServerConfiguration = try decode(plugins: #"{"passkeys":{"interceptionEnabled":true}}"#)
+    let configuration: ServerConfiguration = try decode(
+      plugins: #"{"passkeyResourceTypes":{"interceptionEnabled":true}}"#
+    )
 
-    XCTAssertEqual(configuration.plugins.passkeys?.interceptionEnabled, true)
+    XCTAssertEqual(configuration.plugins.passkeyResources?.interceptionEnabled, true)
   }
 }
 

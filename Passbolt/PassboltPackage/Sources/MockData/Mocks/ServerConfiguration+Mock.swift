@@ -42,7 +42,7 @@ extension ServerConfiguration {
       passwordPoliciesUpdate: .none,
       metadata: .none,
       passwordExpiry: .none,
-      passkeys: .none
+      passkeyResources: .none
     )
   )
 }

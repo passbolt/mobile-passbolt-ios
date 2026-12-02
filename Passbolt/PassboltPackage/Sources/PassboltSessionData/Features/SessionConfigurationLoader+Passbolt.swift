@@ -103,7 +103,7 @@ extension SessionConfigurationLoader {
 
       let passkeys: PasskeysFeatureConfiguration = .init(
         // servers without the setting intercept passkeys, as the server default does
-        interceptionEnabled: serverConfiguration.plugins.passkeys?.interceptionEnabled ?? true
+        interceptionEnabled: serverConfiguration.plugins.passkeyResources?.interceptionEnabled ?? true
       )
 
       var configuration: SessionConfiguration = .init(
