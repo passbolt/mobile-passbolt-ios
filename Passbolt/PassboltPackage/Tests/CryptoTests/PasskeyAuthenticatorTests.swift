@@ -35,6 +35,16 @@ final class PasskeyAuthenticatorTests: XCTestCase {
   private let clientDataHash: Data = .init(SHA256.hash(data: Data("client data".utf8)))
   private var generator: SystemRandomNumberGenerator = .init()
 
+  // MARK: - aaguid
+
+  func test_aaguid_isPassboltAAGUID() throws {
+    let uuid: UUID = try XCTUnwrap(UUID(uuidString: "cfaab5f6-fc83-4d1c-a1da-007c1c9f2c27"))
+    let expected: Data = withUnsafeBytes(of: uuid.uuid) { (bytes: UnsafeRawBufferPointer) -> Data in
+      Data(bytes)
+    }
+    XCTAssertEqual(PasskeyAuthenticator.aaguid, expected)
+  }
+
   // MARK: - authenticatorData
 
   func test_authenticatorData_forAssertion_hasRelyingPartyHashFlagsAndZeroCounter() {

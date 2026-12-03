@@ -33,11 +33,10 @@ public enum PasskeyAuthenticator {
   /// COSE algorithm identifier of ES256 (ECDSA P-256 with SHA-256).
   public static let es256: Int = -7
 
-  /// TODO: this is dummy placeholder AAGUID 7a5f0d3c-2b7e-4c1a-9e6d-0f1b2c3d4e5f
-  /// Has to be replaced with the official Passbolt AAGUID before release.
+  /// Passbolt AAGUID cfaab5f6-fc83-4d1c-a1da-007c1c9f2c27, identifies Passbolt as the authenticator.
   public static let aaguid: Data = .init([
-    0x7A, 0x5F, 0x0D, 0x3C, 0x2B, 0x7E, 0x4C, 0x1A,
-    0x9E, 0x6D, 0x0F, 0x1B, 0x2C, 0x3D, 0x4E, 0x5F,
+    0xCF, 0xAA, 0xB5, 0xF6, 0xFC, 0x83, 0x4D, 0x1C,
+    0xA1, 0xDA, 0x00, 0x7C, 0x1C, 0x9F, 0x2C, 0x27,
   ])
 
   private static let credentialIDLength: Int = 32
